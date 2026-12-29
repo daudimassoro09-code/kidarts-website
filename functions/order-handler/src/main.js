@@ -119,11 +119,20 @@ export default async ({ req, res, log }) => {
         return jsonResponse(res, { success: false, message: "Invalid order status." }, 400);
       }
 
+      const updateData = { paymentStatus, orderStatus };
+      if (body.amount !== undefined) {
+        const amount = Number(body.amount);
+        if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) {
+          return jsonResponse(res, { success: false, message: "Enter a valid price in TZS." }, 400);
+        }
+        updateData.amount = amount;
+      }
+
       const updated = await tablesDB.updateRow({
         databaseId: process.env.APPWRITE_DATABASE_ID,
         tableId: process.env.APPWRITE_TABLE_ID,
         rowId,
-        data: { paymentStatus, orderStatus }
+        data: updateData
       });
       return jsonResponse(res, { success: true, row: updated, message: "Order updated." });
     }
