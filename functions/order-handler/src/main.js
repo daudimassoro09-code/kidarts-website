@@ -17,25 +17,30 @@ const allowedPayments = [
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://kidarts-website.vercel.app",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Content-Type": "application/json"
 };
 
-export default async ({ req, res, log }) => {
-  const json = (data, status = 200) => res.json(data, status, corsHeaders);
+const jsonResponse = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: corsHeaders
+  });
 
+export default async ({ req, log }) => {
   if (req.method === "OPTIONS") {
-    return res.text("", 200, corsHeaders);
+    return new Response(null, { status: 204, headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
-    return json(
+    return jsonResponse(
       { success: false, message: "Only POST requests are allowed." },
       405
     );
   }
 
   try {
-    const body = req.bodyJson ?? JSON.parse(req.bodyRaw || "{}");
+    const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
 
     const customerName = String(body.name || "").trim();
     const customerPhone = String(body.phone || "").trim();
@@ -43,28 +48,28 @@ export default async ({ req, res, log }) => {
     const paymentMethod = String(body.payment || "").trim();
 
     if (!customerName || !customerPhone || !orderType || !paymentMethod) {
-      return json(
+      return jsonResponse(
         { success: false, message: "Please complete all required fields." },
         400
       );
     }
 
     if (customerName.length > 120 || customerPhone.length > 40) {
-      return json(
+      return jsonResponse(
         { success: false, message: "Some fields are too long." },
         400
       );
     }
 
     if (!allowedServices.includes(orderType)) {
-      return json(
+      return jsonResponse(
         { success: false, message: "Please choose a valid service." },
         400
       );
     }
 
     if (!allowedPayments.includes(paymentMethod)) {
-      return json(
+      return jsonResponse(
         { success: false, message: "Please choose a valid payment method." },
         400
       );
@@ -99,13 +104,13 @@ export default async ({ req, res, log }) => {
 
     log("KIDARTS order saved successfully.");
 
-    return json({
+    return jsonResponse({
       success: true,
       message: "Your artwork request has been received."
     });
   } catch (error) {
     log("KIDARTS order error: " + (error?.message || "Unknown error"));
-    return json(
+    return jsonResponse(
       {
         success: false,
         message: "We could not save your request. Please try again later."
