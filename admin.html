@@ -115,7 +115,17 @@ function renderOrders(rows){
     card.append(makeText("p","Size: " + (row.portraitSize || "Not specified")));
     card.append(makeText("p","Framing: " + (row.framing ? "Yes" : "No") + " · Lamination: " + (row.lamination ? "Yes" : "No")));
     card.append(makeText("p","Payment method: " + (row.paymentMethod || "Not specified")));
-    card.append(makeText("p","Amount: " + (row.amount ?? 0) + " TZS"));
+    card.append(makeText("p","Current price: " + (row.amount ?? 0) + " TZS"));
+    const priceLabel = makeText("label","Set artwork price (TZS)");
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "1";
+    price.inputMode = "numeric";
+    price.value = String(row.amount ?? 0);
+    price.required = true;
+    priceLabel.append(price);
+    card.append(priceLabel);
     card.append(makeText("p","Current payment: " + (row.paymentStatus || "pending"),"status"));
     card.append(makeText("p","Current order: " + (row.orderStatus || "new"),"status"));
     const controls = document.createElement("div");
@@ -132,7 +142,11 @@ function renderOrders(rows){
       save.disabled = true;
       dashboardMessage.textContent = "Updating order...";
       try{
-        await callAdmin("PATCH",{rowId:row.$id,paymentStatus:payment.value,orderStatus:status.value});
+        const amount = Number(price.value);
+        if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) {
+          throw new Error("Enter a valid price in TZS.");
+        }
+        await callAdmin("PATCH",{rowId:row.$id,paymentStatus:payment.value,orderStatus:status.value,amount});
         dashboardMessage.textContent = "Order updated.";
         await loadOrders();
       }catch(e){dashboardMessage.textContent = e.message;}
