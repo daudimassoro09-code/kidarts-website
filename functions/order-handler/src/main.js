@@ -24,7 +24,7 @@ export default async ({ req, res, log }) => {
   const json = (data, status = 200) => res.json(data, status, corsHeaders);
 
   if (req.method === "OPTIONS") {
-    return res.text("", 204, corsHeaders);
+    return res.text("", 200, corsHeaders);
   }
 
   if (req.method !== "POST") {
