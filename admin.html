@@ -75,13 +75,14 @@ function showLogin(){
 async function callAdmin(method, body){
   // Use the authenticated Client SDK so Appwrite attaches the active user's
   // session and injects x-appwrite-user-jwt into the function execution.
-  const execution = await functions.createExecution({
-    functionId: FUNCTION_ID,
-    body: body ? JSON.stringify(body) : "",
-    async: false,
+  const execution = await functions.createExecution(
+    FUNCTION_ID,
+    body ? JSON.stringify(body) : "",
+    false,
+    undefined,
     method,
-    headers: { "Content-Type": "application/json" }
-  });
+    { "Content-Type": "application/json" }
+  );
   let data = {};
   try {
     data = execution.responseBody ? JSON.parse(execution.responseBody) : {};
