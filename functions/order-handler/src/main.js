@@ -21,19 +21,16 @@ const corsHeaders = {
   "Content-Type": "application/json"
 };
 
-const jsonResponse = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: corsHeaders
-  });
+const jsonResponse = (res, data, status = 200) =>
+  res.json(data, status, corsHeaders);
 
-export default async ({ req, log }) => {
+export default async ({ req, res, log }) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders });
+    return res.text("", 200, corsHeaders);
   }
 
   if (req.method !== "POST") {
-    return jsonResponse(
+    return jsonResponse(res,
       { success: false, message: "Only POST requests are allowed." },
       405
     );
@@ -104,7 +101,7 @@ export default async ({ req, log }) => {
 
     log("KIDARTS order saved successfully.");
 
-    return jsonResponse({
+    return jsonResponse(res, {
       success: true,
       message: "Your artwork request has been received."
     });
