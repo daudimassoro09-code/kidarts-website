@@ -12,7 +12,7 @@ const allowedPayments = ["M-Pesa", "Airtel Money", "HaloPesa", "Mixx by Yas"];
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://kidarts-website.vercel.app",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Appwrite-User-JWT",
+  "Access-Control-Allow-Headers": "Content-Type, X-Appwrite-JWT",
   "Content-Type": "application/json"
 };
 
@@ -28,7 +28,7 @@ function databaseClient(req) {
 async function requireAdmin(req, log) {
   const headers = req.headers || {};
   const jwtHeader = Object.keys(headers).find(
-    key => key.toLowerCase() === "x-appwrite-user-jwt"
+    key => key.toLowerCase() === "x-appwrite-jwt"
   );
   const jwt = jwtHeader ? headers[jwtHeader] : null;
 
