@@ -1,4 +1,4 @@
-import { Client, TablesDB, ID } from "node-appwrite";
+import { Client, TablesDB, ID, Account } from "node-appwrite";
 
 const allowedServices = [
   "Custom pencil portrait",
@@ -25,13 +25,18 @@ function databaseClient(req) {
     .setKey(req.headers["x-appwrite-key"]);
 }
 
-function requireAdmin(req) {
-  const userId = req.headers["x-appwrite-user-id"];
+async function requireAdmin(req) {
   const jwt = req.headers["x-appwrite-user-jwt"];
-  if (!jwt || !userId || userId !== process.env.ADMIN_USER_ID) {
-    return false;
-  }
-  return true;
+  if (!jwt || !process.env.ADMIN_USER_ID) return false;
+
+  const userClient = new Client()
+    .setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT)
+    .setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID)
+    .setJWT(jwt);
+
+  const account = new Account(userClient);
+  const user = await account.get();
+  return user.$id === process.env.ADMIN_USER_ID;
 }
 
 export default async ({ req, res, log }) => {
@@ -79,7 +84,7 @@ export default async ({ req, res, log }) => {
     }
 
     if (req.method === "GET" || req.method === "PATCH") {
-      if (!requireAdmin(req)) {
+      if (!(await requireAdmin(req))) {
         return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
       }
 
