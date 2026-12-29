@@ -45,28 +45,28 @@ export default async ({ req, res, log }) => {
     const paymentMethod = String(body.payment || "").trim();
 
     if (!customerName || !customerPhone || !orderType || !paymentMethod) {
-      return jsonResponse(
+      return jsonResponse(res,
         { success: false, message: "Please complete all required fields." },
         400
       );
     }
 
     if (customerName.length > 120 || customerPhone.length > 40) {
-      return jsonResponse(
+      return jsonResponse(res,
         { success: false, message: "Some fields are too long." },
         400
       );
     }
 
     if (!allowedServices.includes(orderType)) {
-      return jsonResponse(
+      return jsonResponse(res,
         { success: false, message: "Please choose a valid service." },
         400
       );
     }
 
     if (!allowedPayments.includes(paymentMethod)) {
-      return jsonResponse(
+      return jsonResponse(res,
         { success: false, message: "Please choose a valid payment method." },
         400
       );
@@ -107,7 +107,7 @@ export default async ({ req, res, log }) => {
     });
   } catch (error) {
     log("KIDARTS order error: " + (error?.message || "Unknown error"));
-    return jsonResponse(
+    return jsonResponse(res,
       {
         success: false,
         message: "We could not save your request. Please try again later."
