@@ -109,6 +109,15 @@ export default async ({ req, res, log }) => {
     log("KIDARTS order error: " + (error?.message || "Unknown error"));
     log("KIDARTS error details: " + (error?.stack || "No stack available"));
     log("KIDARTS network cause: " + (error?.cause?.code || error?.cause?.message || "No cause details"));
+    log("KIDARTS cause details: " + JSON.stringify({
+      name: error?.cause?.name || null,
+      code: error?.cause?.code || null,
+      message: error?.cause?.message || null,
+      stack: error?.cause?.stack || null
+    }));
+    log("KIDARTS endpoint check: " + String(process.env.APPWRITE_FUNCTION_API_ENDPOINT || "MISSING"));
+    log("KIDARTS project check: " + String(process.env.APPWRITE_FUNCTION_PROJECT_ID || "MISSING"));
+    log("KIDARTS request key length: " + String(req.headers["x-appwrite-key"] || "").length);
     log("KIDARTS config check: " + JSON.stringify({
       endpointPresent: Boolean(process.env.APPWRITE_FUNCTION_API_ENDPOINT),
       projectPresent: Boolean(process.env.APPWRITE_FUNCTION_PROJECT_ID),
