@@ -45,14 +45,14 @@ button.secondary{background:#333;color:white}button:disabled{opacity:.5}
 </section>
 </main>
 <script type="module">
-import { Client, Account } from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+import { Client, Account, Functions } from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
 
 const ENDPOINT = "https://fra.cloud.appwrite.io/v1";
 const PROJECT_ID = "6b339d06002fee283502";
-const FUNCTION_URL = "https://starter-function-q0ap.fra.appwrite.run";
 const FUNCTION_ID = "kidarts-order-handler";
 const client = new Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
 const account = new Account(client);
+const functions = new Functions(client);
 
 const loginPanel = document.getElementById("loginPanel");
 const dashboard = document.getElementById("dashboard");
@@ -72,22 +72,25 @@ function showLogin(){
   loginPanel.classList.remove("hidden");
   logoutButton.classList.add("hidden");
 }
-async function getJwt(){
-  const token = await account.createJWT();
-  return token.jwt;
-}
 async function callAdmin(method, body){
-  const jwt = await getJwt();
-  const response = await fetch(FUNCTION_URL, {
+  // Use the authenticated Client SDK so Appwrite attaches the active user's
+  // session and injects x-appwrite-user-jwt into the function execution.
+  const execution = await functions.createExecution({
+    functionId: FUNCTION_ID,
+    body: body ? JSON.stringify(body) : "",
+    async: false,
     method,
-    headers: {
-      "Content-Type":"application/json",
-      "X-Appwrite-User-JWT":jwt
-    },
-    body: body ? JSON.stringify(body) : undefined
+    headers: { "Content-Type": "application/json" }
   });
-  const data = await response.json();
-  if(!response.ok || !data.success) throw new Error(data.message || "Request failed.");
+  let data = {};
+  try {
+    data = execution.responseBody ? JSON.parse(execution.responseBody) : {};
+  } catch (e) {
+    throw new Error("The function returned an unreadable response.");
+  }
+  if (execution.responseStatusCode < 200 || execution.responseStatusCode >= 300 || !data.success) {
+    throw new Error(data.message || ("Function request failed (" + execution.responseStatusCode + ")."));
+  }
   return data;
 }
 function makeText(tag, text, className){
