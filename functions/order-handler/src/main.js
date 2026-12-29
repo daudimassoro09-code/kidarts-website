@@ -25,8 +25,17 @@ function databaseClient(req) {
     .setKey(req.headers["x-appwrite-key"]);
 }
 
-async function requireAdmin(req) {
-  const jwt = req.headers["x-appwrite-user-jwt"];
+async function requireAdmin(req, log) {
+  const headers = req.headers || {};
+  const jwtHeader = Object.keys(headers).find(
+    key => key.toLowerCase() === "x-appwrite-user-jwt"
+  );
+  const jwt = jwtHeader ? headers[jwtHeader] : null;
+
+  // Log only whether required values exist. Never log the JWT itself.
+  log("Admin auth check: JWT present=" + Boolean(jwt));
+  log("Admin auth check: ADMIN_USER_ID configured=" + Boolean(process.env.ADMIN_USER_ID));
+
   if (!jwt || !process.env.ADMIN_USER_ID) return false;
 
   const userClient = new Client()
@@ -36,6 +45,7 @@ async function requireAdmin(req) {
 
   const account = new Account(userClient);
   const user = await account.get();
+  log("Admin auth check: authenticated user matched=" + (user.$id === process.env.ADMIN_USER_ID));
   return user.$id === process.env.ADMIN_USER_ID;
 }
 
@@ -84,7 +94,7 @@ export default async ({ req, res, log }) => {
     }
 
     if (req.method === "GET" || req.method === "PATCH") {
-      if (!(await requireAdmin(req))) {
+      if (!(await requireAdmin(req, log))) {
         return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
       }
 
