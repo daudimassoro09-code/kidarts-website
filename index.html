@@ -119,8 +119,9 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <label>Describe your request</label>
 <textarea name="details" placeholder="Tell us about the artwork or design you want..."></textarea>
 
-<button type="submit">Submit Artwork Request</button>
-<p class="note">This request form is a first-stage preview. Online order storage and payment confirmation will be connected before the website launches.</p>
+<button id="submitOrderButton" type="submit">Submit Artwork Request</button>
+<p id="formMessage" class="note" role="status" aria-live="polite"></p>
+<p class="note">Your request will be sent to KIDARTS. Payment is not collected automatically; we will contact you to confirm the price and payment details.</p>
 </form>
 </section>
 
@@ -132,9 +133,41 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 </footer>
 
 <script>
-document.getElementById("orderForm").addEventListener("submit",function(event){
-event.preventDefault();
-alert("Thank you! The order form is not connected yet. Please check back after the website setup is complete.");
+const orderForm = document.getElementById("orderForm");
+const formMessage = document.getElementById("formMessage");
+const submitOrderButton = document.getElementById("submitOrderButton");
+const orderFunctionUrl = "https://starter-function-q0ap.fra.appwrite.run";
+
+orderForm.addEventListener("submit", async function(event) {
+  event.preventDefault();
+  formMessage.textContent = "Sending your request...";
+  submitOrderButton.disabled = true;
+  submitOrderButton.textContent = "Sending...";
+
+  const formData = new FormData(orderForm);
+  const order = Object.fromEntries(formData.entries());
+
+  try {
+    const response = await fetch(orderFunctionUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(order)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "We could not send your request.");
+    }
+
+    formMessage.textContent = result.message;
+    orderForm.reset();
+  } catch (error) {
+    formMessage.textContent = error.message || "Connection problem. Please try again.";
+  } finally {
+    submitOrderButton.disabled = false;
+    submitOrderButton.textContent = "Submit Artwork Request";
+  }
 });
 </script>
 </body>
