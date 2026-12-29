@@ -107,6 +107,15 @@ export default async ({ req, res, log }) => {
     });
   } catch (error) {
     log("KIDARTS order error: " + (error?.message || "Unknown error"));
+    log("KIDARTS error details: " + (error?.stack || "No stack available"));
+    log("KIDARTS network cause: " + (error?.cause?.code || error?.cause?.message || "No cause details"));
+    log("KIDARTS config check: " + JSON.stringify({
+      endpointPresent: Boolean(process.env.APPWRITE_FUNCTION_API_ENDPOINT),
+      projectPresent: Boolean(process.env.APPWRITE_FUNCTION_PROJECT_ID),
+      databasePresent: Boolean(process.env.APPWRITE_DATABASE_ID),
+      tablePresent: Boolean(process.env.APPWRITE_TABLE_ID),
+      requestKeyPresent: Boolean(req.headers["x-appwrite-key"])
+    }));
     return jsonResponse(res,
       {
         success: false,
