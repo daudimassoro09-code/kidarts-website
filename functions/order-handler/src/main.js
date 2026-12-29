@@ -7,130 +7,116 @@ const allowedServices = [
   "Graphic design"
 ];
 
-const allowedPayments = [
-  "M-Pesa",
-  "Airtel Money",
-  "HaloPesa",
-  "Mixx by Yas"
-];
+const allowedPayments = ["M-Pesa", "Airtel Money", "HaloPesa", "Mixx by Yas"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://kidarts-website.vercel.app",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, X-Appwrite-User-JWT",
   "Content-Type": "application/json"
 };
 
-const jsonResponse = (res, data, status = 200) =>
-  res.json(data, status, corsHeaders);
+const jsonResponse = (res, data, status = 200) => res.json(data, status, corsHeaders);
+
+function databaseClient(req) {
+  return new Client()
+    .setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT)
+    .setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID)
+    .setKey(req.headers["x-appwrite-key"]);
+}
+
+function requireAdmin(req) {
+  const userId = req.headers["x-appwrite-user-id"];
+  const jwt = req.headers["x-appwrite-user-jwt"];
+  if (!jwt || !userId || userId !== process.env.ADMIN_USER_ID) {
+    return false;
+  }
+  return true;
+}
 
 export default async ({ req, res, log }) => {
-  if (req.method === "OPTIONS") {
-    return res.text("", 200, corsHeaders);
-  }
-
-  if (req.method !== "POST") {
-    return jsonResponse(res,
-      { success: false, message: "Only POST requests are allowed." },
-      405
-    );
-  }
+  if (req.method === "OPTIONS") return res.text("", 200, corsHeaders);
 
   try {
-    const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
+    const tablesDB = new TablesDB(databaseClient(req));
 
-    const customerName = String(body.name || "").trim();
-    const customerPhone = String(body.phone || "").trim();
-    const orderType = String(body.service || "").trim();
-    const paymentMethod = String(body.payment || "").trim();
+    if (req.method === "POST") {
+      const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
+      const customerName = String(body.name || "").trim();
+      const customerPhone = String(body.phone || "").trim();
+      const orderType = String(body.service || "").trim();
+      const paymentMethod = String(body.payment || "").trim();
 
-    if (!customerName || !customerPhone || !orderType || !paymentMethod) {
-      return jsonResponse(res,
-        { success: false, message: "Please complete all required fields." },
-        400
-      );
-    }
-
-    if (customerName.length > 120 || customerPhone.length > 40) {
-      return jsonResponse(res,
-        { success: false, message: "Some fields are too long." },
-        400
-      );
-    }
-
-    if (!allowedServices.includes(orderType)) {
-      return jsonResponse(res,
-        { success: false, message: "Please choose a valid service." },
-        400
-      );
-    }
-
-    if (!allowedPayments.includes(paymentMethod)) {
-      return jsonResponse(res,
-        { success: false, message: "Please choose a valid payment method." },
-        400
-      );
-    }
-
-    const framing = String(body.frame || "No") === "Yes";
-    const lamination = String(body.lamination || "No") === "Yes";
-
-    const client = new Client()
-      .setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT)
-      .setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID)
-      .setKey(req.headers["x-appwrite-key"]);
-
-    const tablesDB = new TablesDB(client);
-
-    await tablesDB.createRow({
-      databaseId: process.env.APPWRITE_DATABASE_ID,
-      tableId: process.env.APPWRITE_TABLE_ID,
-      rowId: ID.unique(),
-      data: {
-        customerName,
-        customerPhone,
-        orderType,
-        framing,
-        lamination,
-        amount: 0,
-        paymentMethod,
-        paymentStatus: "pending",
-        orderStatus: "new"
+      if (!customerName || !customerPhone || !orderType || !paymentMethod) {
+        return jsonResponse(res, { success: false, message: "Please complete all required fields." }, 400);
       }
-    });
+      if (customerName.length > 120 || customerPhone.length > 40) {
+        return jsonResponse(res, { success: false, message: "Some fields are too long." }, 400);
+      }
+      if (!allowedServices.includes(orderType) || !allowedPayments.includes(paymentMethod)) {
+        return jsonResponse(res, { success: false, message: "Please choose a valid service and payment method." }, 400);
+      }
 
-    log("KIDARTS order saved successfully.");
+      await tablesDB.createRow({
+        databaseId: process.env.APPWRITE_DATABASE_ID,
+        tableId: process.env.APPWRITE_TABLE_ID,
+        rowId: ID.unique(),
+        data: {
+          customerName,
+          customerPhone,
+          orderType,
+          framing: String(body.frame || "No") === "Yes",
+          lamination: String(body.lamination || "No") === "Yes",
+          amount: 0,
+          paymentMethod,
+          paymentStatus: "pending",
+          orderStatus: "new"
+        }
+      });
 
-    return jsonResponse(res, {
-      success: true,
-      message: "Your artwork request has been received."
-    });
+      log("KIDARTS order saved successfully.");
+      return jsonResponse(res, { success: true, message: "Your artwork request has been received." });
+    }
+
+    if (req.method === "GET" || req.method === "PATCH") {
+      if (!requireAdmin(req)) {
+        return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
+      }
+
+      if (req.method === "GET") {
+        const result = await tablesDB.listRows({
+          databaseId: process.env.APPWRITE_DATABASE_ID,
+          tableId: process.env.APPWRITE_TABLE_ID,
+          queries: []
+        });
+        return jsonResponse(res, { success: true, rows: result.rows || [] });
+      }
+
+      const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
+      const rowId = String(body.rowId || "").trim();
+      const paymentStatus = String(body.paymentStatus || "").trim();
+      const orderStatus = String(body.orderStatus || "").trim();
+
+      if (!rowId) return jsonResponse(res, { success: false, message: "Missing order ID." }, 400);
+      const allowedPaymentStatuses = ["pending", "paid"];
+      const allowedOrderStatuses = ["new", "in progress", "completed", "cancelled"];
+      if (!allowedPaymentStatuses.includes(paymentStatus) || !allowedOrderStatuses.includes(orderStatus)) {
+        return jsonResponse(res, { success: false, message: "Invalid order status." }, 400);
+      }
+
+      const updated = await tablesDB.updateRow({
+        databaseId: process.env.APPWRITE_DATABASE_ID,
+        tableId: process.env.APPWRITE_TABLE_ID,
+        rowId,
+        data: { paymentStatus, orderStatus }
+      });
+      return jsonResponse(res, { success: true, row: updated, message: "Order updated." });
+    }
+
+    return jsonResponse(res, { success: false, message: "Method not allowed." }, 405);
   } catch (error) {
     log("KIDARTS order error: " + (error?.message || "Unknown error"));
     log("KIDARTS error details: " + (error?.stack || "No stack available"));
-    log("KIDARTS network cause: " + (error?.cause?.code || error?.cause?.message || "No cause details"));
-    log("KIDARTS cause details: " + JSON.stringify({
-      name: error?.cause?.name || null,
-      code: error?.cause?.code || null,
-      message: error?.cause?.message || null,
-      stack: error?.cause?.stack || null
-    }));
-    log("KIDARTS endpoint check: " + String(process.env.APPWRITE_FUNCTION_API_ENDPOINT || "MISSING"));
-    log("KIDARTS project check: " + String(process.env.APPWRITE_FUNCTION_PROJECT_ID || "MISSING"));
-    log("KIDARTS request key length: " + String(req.headers["x-appwrite-key"] || "").length);
-    log("KIDARTS config check: " + JSON.stringify({
-      endpointPresent: Boolean(process.env.APPWRITE_FUNCTION_API_ENDPOINT),
-      projectPresent: Boolean(process.env.APPWRITE_FUNCTION_PROJECT_ID),
-      databasePresent: Boolean(process.env.APPWRITE_DATABASE_ID),
-      tablePresent: Boolean(process.env.APPWRITE_TABLE_ID),
-      requestKeyPresent: Boolean(req.headers["x-appwrite-key"])
-    }));
-    return jsonResponse(res,
-      {
-        success: false,
-        message: "We could not save your request. Please try again later."
-      },
-      500
-    );
+    return jsonResponse(res, { success: false, message: "We could not complete that request. Please try again." }, 500);
   }
 };
