@@ -156,8 +156,17 @@ loginForm.addEventListener("submit",async event=>{
     const emailValue = document.getElementById("email").value.trim();
     const passwordValue = document.getElementById("password").value;
     if (!emailValue || !passwordValue) throw new Error("Enter both your email and password.");
-    await account.createEmailPasswordSession(emailValue, passwordValue);
-    await account.get();
+    // Reuse an existing session instead of trying to create a second one.
+    try {
+      await account.get();
+    } catch (sessionError) {
+      // No active session: create one using the Appwrite SDK v17 object format.
+      await account.createEmailPasswordSession({
+        email: emailValue,
+        password: passwordValue
+      });
+      await account.get();
+    }
     showDashboard();
     await loadOrders();
   }catch(e){message.textContent = e.message || "Sign in failed.";}
