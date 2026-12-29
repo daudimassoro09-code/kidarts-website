@@ -82,7 +82,7 @@ async function callAdmin(method, body){
     method,
     headers: {
       "Content-Type":"application/json",
-      "X-Appwrite-JWT":jwt
+      "X-Appwrite-User-JWT":jwt
     },
     body: body ? JSON.stringify(body) : undefined
   });
