@@ -153,10 +153,10 @@ loginForm.addEventListener("submit",async event=>{
   button.disabled = true;
   message.textContent = "Signing in...";
   try{
-    await account.createEmailPasswordSession({
-      email:document.getElementById("email").value.trim(),
-      password:document.getElementById("password").value
-    });
+    const emailValue = document.getElementById("email").value.trim();
+    const passwordValue = document.getElementById("password").value;
+    if (!emailValue || !passwordValue) throw new Error("Enter both your email and password.");
+    await account.createEmailPasswordSession(emailValue, passwordValue);
     await account.get();
     showDashboard();
     await loadOrders();
