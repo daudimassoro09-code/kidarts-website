@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KIDARTS | Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif}
+header{padding:20px 6%;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:900;letter-spacing:3px;color:#d8a65c;font-size:23px}
+main{max-width:1050px;margin:35px auto;padding:0 18px}h1,h2{color:#e0b36d}
+.panel,.order{background:#1d1e21;border:1px solid #333;border-radius:9px;padding:22px;margin-bottom:18px}
+input,select{width:100%;padding:12px;margin:8px 0 15px;background:#101114;color:white;border:1px solid #555;border-radius:5px}
+button{padding:12px 17px;border:0;border-radius:5px;background:#d8a65c;color:#111;font-weight:bold;cursor:pointer}
+button.secondary{background:#333;color:white}button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.muted{color:#aaa;font-size:13px;line-height:1.6}.status{color:#e0b36d;font-weight:bold}
+.order h3{margin-top:0;color:#e0b36d}.order p{line-height:1.5;overflow-wrap:anywhere}
+.order-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#message{min-height:22px;color:#e0b36d}.hidden{display:none}
+@media(max-width:550px){.order-controls{grid-template-columns:1fr}header{padding:16px}}
+</style>
+</head>
+<body>
+<header><div class="logo">KIDARTS ADMIN</div><button id="logout" class="secondary hidden">Sign out</button></header>
+<main>
+<section id="loginPanel" class="panel">
+<h1>Admin sign in</h1>
+<p class="muted">This area is private. Sign in with the admin account created in Appwrite.</p>
+<form id="loginForm">
+<label>Email address</label><input id="email" type="email" autocomplete="username" required>
+<label>Password</label><input id="password" type="password" autocomplete="current-password" required>
+<button id="loginButton" type="submit">Sign in</button>
+</form>
+<p id="message" role="status"></p>
+</section>
+<section id="dashboard" class="hidden">
+<div class="panel">
+<h1>Customer orders</h1>
+<p class="muted">Only mark a payment as Paid after you have personally confirmed that the money arrived.</p>
+<button id="refresh">Refresh orders</button>
+<p id="dashboardMessage" class="muted" role="status"></p>
+</div>
+<div id="orders"></div>
+</section>
+</main>
+<script type="module">
+import { Client, Account } from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+
+const ENDPOINT = "https://fra.cloud.appwrite.io/v1";
+const PROJECT_ID = "6b339d06002fee283502";
+const FUNCTION_URL = "https://starter-function-q0ap.fra.appwrite.run";
+const FUNCTION_ID = "kidarts-order-handler";
+const client = new Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
+const account = new Account(client);
+
+const loginPanel = document.getElementById("loginPanel");
+const dashboard = document.getElementById("dashboard");
+const loginForm = document.getElementById("loginForm");
+const message = document.getElementById("message");
+const dashboardMessage = document.getElementById("dashboardMessage");
+const ordersEl = document.getElementById("orders");
+const logoutButton = document.getElementById("logout");
+
+function showDashboard(){
+  loginPanel.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+  logoutButton.classList.remove("hidden");
+}
+function showLogin(){
+  dashboard.classList.add("hidden");
+  loginPanel.classList.remove("hidden");
+  logoutButton.classList.add("hidden");
+}
+async function getJwt(){
+  const token = await account.createJWT();
+  return token.jwt;
+}
+async function callAdmin(method, body){
+  const jwt = await getJwt();
+  const response = await fetch(FUNCTION_URL, {
+    method,
+    headers: {
+      "Content-Type":"application/json",
+      "X-Appwrite-User-JWT":jwt
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await response.json();
+  if(!response.ok || !data.success) throw new Error(data.message || "Request failed.");
+  return data;
+}
+function makeText(tag, text, className){
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if(className) el.className = className;
+  return el;
+}
+function renderOrders(rows){
+  ordersEl.replaceChildren();
+  if(!rows.length){
+    ordersEl.append(makeText("div","No orders have been received yet.","panel muted"));
+    return;
+  }
+  rows.forEach(row => {
+    const card = document.createElement("article");
+    card.className = "order";
+    card.append(makeText("h3",row.customerName || "Customer"));
+    card.append(makeText("p","Phone: " + (row.customerPhone || "Not provided")));
+    card.append(makeText("p","Service: " + (row.orderType || "Not specified")));
+    card.append(makeText("p","Size: " + (row.portraitSize || "Not specified")));
+    card.append(makeText("p","Framing: " + (row.framing ? "Yes" : "No") + " · Lamination: " + (row.lamination ? "Yes" : "No")));
+    card.append(makeText("p","Payment method: " + (row.paymentMethod || "Not specified")));
+    card.append(makeText("p","Amount: " + (row.amount ?? 0) + " TZS"));
+    card.append(makeText("p","Current payment: " + (row.paymentStatus || "pending"),"status"));
+    card.append(makeText("p","Current order: " + (row.orderStatus || "new"),"status"));
+    const controls = document.createElement("div");
+    controls.className = "order-controls";
+    const payment = document.createElement("select");
+    [["pending","Payment pending"],["paid","Paid (confirmed)"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;payment.append(o);});
+    payment.value = row.paymentStatus || "pending";
+    const status = document.createElement("select");
+    [["new","New"],["in progress","In progress"],["completed","Completed"],["cancelled","Cancelled"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;status.append(o);});
+    status.value = row.orderStatus || "new";
+    const save = document.createElement("button");
+    save.textContent = "Save changes";
+    save.addEventListener("click", async()=>{
+      save.disabled = true;
+      dashboardMessage.textContent = "Updating order...";
+      try{
+        await callAdmin("PATCH",{rowId:row.$id,paymentStatus:payment.value,orderStatus:status.value});
+        dashboardMessage.textContent = "Order updated.";
+        await loadOrders();
+      }catch(e){dashboardMessage.textContent = e.message;}
+      finally{save.disabled=false;}
+    });
+    controls.append(payment,status,save);
+    card.append(controls);
+    ordersEl.append(card);
+  });
+}
+async function loadOrders(){
+  dashboardMessage.textContent = "Loading orders...";
+  try{
+    const data = await callAdmin("GET");
+    renderOrders(data.rows || []);
+    dashboardMessage.textContent = (data.rows || []).length + " order(s) loaded.";
+  }catch(e){dashboardMessage.textContent = e.message;}
+}
+loginForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const button = document.getElementById("loginButton");
+  button.disabled = true;
+  message.textContent = "Signing in...";
+  try{
+    await account.createEmailPasswordSession({
+      email:document.getElementById("email").value.trim(),
+      password:document.getElementById("password").value
+    });
+    await account.get();
+    showDashboard();
+    await loadOrders();
+  }catch(e){message.textContent = e.message || "Sign in failed.";}
+  finally{button.disabled=false;}
+});
+document.getElementById("refresh").addEventListener("click",loadOrders);
+logoutButton.addEventListener("click",async()=>{
+  try{await account.deleteSession({sessionId:"current"});}catch(e){}
+  ordersEl.replaceChildren();
+  showLogin();
+});
+try{
+  await account.get();
+  showDashboard();
+  await loadOrders();
+}catch(e){showLogin();}
+</script>
+</body>
+</html>
