@@ -102,8 +102,9 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Upload the untouched phone-selected File first. This matches the
     // progress-photo upload path already working elsewhere in this dashboard.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
-    uploadStage="uploading the original artwork file to Appwrite Storage";
+    uploadStage="checking your admin session";
     const currentUser=await account.get();
+    uploadStage="uploading the original artwork file to Appwrite Storage";
     const filePermissions=[Permission.read(Role.any()),Permission.update(Role.user(currentUser.$id))];
     const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,filePermissions);
     // Rename the stored file after upload, rather than wrapping the Android
