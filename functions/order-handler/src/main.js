@@ -92,6 +92,26 @@ export default async ({ req, res, log }) => {
     if (req.method === "POST") {
       const body = readBody(req);
 
+      if (body.type === "portfolioStatus") {
+        if (!(await requireAdmin(req, log))) return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
+        const fileId = safeText(body.fileId, 128);
+        const category = safeText(body.category, 30);
+        const title = safeText(body.title, 40);
+        const description = safeText(body.description, 70);
+        if (!fileId || !["pencil", "photography", "design", "videos"].includes(category) || typeof body.published !== "boolean") {
+          return jsonResponse(res, { success: false, message: "Invalid portfolio publication details." }, 400);
+        }
+        const storage = new Storage(databaseClient(req));
+        const metadata = { kind: "kidarts-portfolio", fileId, category, title, description, published: body.published, createdAt: new Date().toISOString() };
+        await storage.createFile({
+          bucketId: "artworkimages",
+          fileId: ID.unique(),
+          file: InputFile.fromBuffer(Buffer.from(JSON.stringify(metadata)), "kidarts-portfolio-" + fileId + "-" + ID.unique() + ".json"),
+          permissions: [Permission.read(Role.any())]
+        });
+        return jsonResponse(res, { success: true, message: body.published ? "Portfolio item published." : "Portfolio item unpublished." });
+      }
+
       if (body.type === "portfolioUpload") {
         if (!(await requireAdmin(req, log))) {
           return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
