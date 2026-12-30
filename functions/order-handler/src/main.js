@@ -198,6 +198,7 @@ export default async ({ req, res, log }) => {
       }
 
       const existing = await tablesDB.getRow({ databaseId, tableId: ordersTableId, rowId });
+      log("Admin order update received: artworkPrice supplied=" + (body.artworkPrice !== undefined) + ", deliveryPrice supplied=" + (body.deliveryPrice !== undefined) + ", paymentStatus supplied=" + (body.paymentStatus !== undefined));
       const data = {};
       if (body.amount !== undefined && body.artworkPrice === undefined && body.deliveryPrice === undefined) {
         const legacyAmount = validMoney(body.amount);
@@ -271,7 +272,9 @@ export default async ({ req, res, log }) => {
       if (body.parcelReference !== undefined) data.parcelReference = safeText(body.parcelReference, 150);
       if (!Object.keys(data).length) return jsonResponse(res, { success: false, message: "No changes supplied." }, 400);
 
+      log("Saving order totals: artworkPrice=" + String(data.artworkPrice ?? existing.artworkPrice ?? "unchanged") + ", deliveryPrice=" + String(data.deliveryPrice ?? existing.deliveryPrice ?? "unchanged") + ", amount=" + String(data.amount));
       const updated = await tablesDB.updateRow({ databaseId, tableId: ordersTableId, rowId, data });
+      log("Order row saved: amount=" + String(updated.amount) + ", artworkPrice=" + String(updated.artworkPrice));
       return jsonResponse(res, { success: true, row: updated, message: "Order updated." });
     }
 
