@@ -28,6 +28,17 @@ input,select,textarea{width:100%;padding:12px;background:#101114;color:white;bor
 textarea{min-height:100px}
 button{border:0;cursor:pointer;width:100%;padding:14px;background:#d8a65c;color:#111;font-weight:bold;margin-top:20px;border-radius:4px}
 .note{font-size:12px;color:#aaa;line-height:1.6}
+.portfolio-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:25px auto;max-width:900px}
+.portfolio-nav a{color:#e0b36d;text-decoration:none;border:1px solid #66502f;padding:10px 13px;border-radius:5px;font-size:13px}
+.portfolio-section{padding:35px 0}
+.portfolio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;max-width:1100px;margin:auto}
+.portfolio-item{background:#1d1e21;border:1px solid #333;border-radius:8px;overflow:hidden}
+.portfolio-item img,.portfolio-item video{display:block;width:100%;max-height:360px;aspect-ratio:4/5;object-fit:cover;background:#080808}
+.portfolio-item video{aspect-ratio:16/9;object-fit:contain}
+.portfolio-item h3{color:#e0b36d;padding:0 14px;margin:14px 0 6px}
+.portfolio-item p{color:#bbb;padding:0 14px 14px;font-size:13px;line-height:1.5;margin:0}
+.portfolio-empty{color:#999;text-align:center;padding:18px;border:1px dashed #444;border-radius:7px}
+@media(max-width:600px){.portfolio-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portfolio-item h3{font-size:14px}.portfolio-item p{font-size:12px}.portfolio-nav a{font-size:12px}}
 footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13px}
 @media(max-width:600px){.hero h1{font-size:36px}nav a{margin-left:8px;font-size:11px}header{padding:18px 4%}}
 </style>
@@ -54,13 +65,15 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 </div>
 
 <section id="gallery">
-<h2>Our Gallery</h2>
-<p class="intro">Discover our creative work. Our artwork collection will be updated with new pieces.</p>
-<div class="grid">
-<div class="card"><h3>Pencil Portraits</h3><p>Detailed, realistic hand-drawn portraits made with passion.</p></div>
-<div class="card"><h3>Photography</h3><p>Creative photography to capture special moments.</p></div>
-<div class="card"><h3>Graphic Design</h3><p>Posters, logos, flyers and other creative designs.</p></div>
+<h2>Our Portfolio</h2>
+<p class="intro">Explore KIDARTS work by collection. New creations are added regularly.</p>
+<div class="portfolio-nav">
+<a href="#pencil-gallery">Realistic Pencil Drawings</a><a href="#photo-gallery">Photography</a><a href="#design-gallery">Graphic Design</a><a href="#video-gallery">Drawing Videos</a>
 </div>
+<section class="portfolio-section" id="pencil-gallery"><h2>Realistic Pencil Drawings</h2><p class="intro">Detailed, realistic hand-drawn portraits.</p><div class="portfolio-grid" id="pencilItems"><p class="note">Loading pencil drawings...</p></div></section>
+<section class="portfolio-section" id="photo-gallery"><h2>Photography</h2><p class="intro">Creative photography and captured moments.</p><div class="portfolio-grid" id="photographyItems"><p class="note">Loading photography...</p></div></section>
+<section class="portfolio-section" id="design-gallery"><h2>Graphic Design</h2><p class="intro">Posters, logos, flyers and creative designs.</p><div class="portfolio-grid" id="designItems"><p class="note">Loading graphic design...</p></div></section>
+<section class="portfolio-section" id="video-gallery"><h2>Drawing Process Videos</h2><p class="intro">Watch how KIDARTS creates realistic pencil drawings, from the first lines to the final details.</p><div class="portfolio-grid" id="videoItems"><p class="note">Loading videos...</p></div></section>
 </section>
 
 <section id="services">
@@ -153,6 +166,40 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <p style="margin-top:18px"><a href="/admin.html" aria-label="KIDARTS studio admin sign in" style="display:inline-block;color:#d8a65c;text-decoration:none;font-size:12px;letter-spacing:1.5px;border:1px solid #66502f;border-radius:20px;padding:9px 16px;background:#171719">STUDIO ACCESS</a></p>
 </footer>
 
+<script type="module">
+import {Client,Storage} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+const portfolioClient=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
+const portfolioStorage=new Storage(portfolioClient);
+function portfolioMeta(name){
+  try{const parts=name.split("_");const decode=value=>decodeURIComponent(escape(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4))));if(parts.length<5||parts[0]!=="ka")return null;return {category:parts[1],title:decode(parts[2]),description:decode(parts[3])}}catch{return null}
+}
+function renderPortfolio(items){
+  const groups={pencil:"pencilItems",photography:"photographyItems",design:"designItems",videos:"videoItems"};
+  Object.values(groups).forEach(id=>document.getElementById(id).replaceChildren());
+  Object.entries(groups).forEach(([category,id])=>{
+    const target=document.getElementById(id),matched=items.filter(item=>item.meta.category===category);
+    if(!matched.length){const empty=document.createElement("p");empty.className="portfolio-empty";empty.textContent="New work coming soon.";target.append(empty);return}
+    matched.forEach(({file,meta})=>{
+      const card=document.createElement("article");card.className="portfolio-item";
+      const url=portfolioStorage.getFileView("artworkimages",file.$id).toString();
+      const media=category==="videos"?document.createElement("video"):document.createElement("img");
+      if(category==="videos"){media.controls=true;media.playsInline=true;media.preload="metadata"}else{media.loading="lazy";media.alt=meta.title}
+      media.src=url;card.append(media);
+      const title=document.createElement("h3");title.textContent=meta.title;card.append(title);
+      if(meta.description){const desc=document.createElement("p");desc.textContent=meta.description;card.append(desc)}
+      target.append(card);
+    });
+  });
+}
+(async()=>{
+  try{
+    const result=await portfolioStorage.listFiles("artworkimages",[]);
+    const items=(result.files||[]).map(file=>({file,meta:portfolioMeta(file.name)})).filter(item=>item.meta);
+    items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
+    renderPortfolio(items);
+  }catch(error){["pencilItems","photographyItems","designItems","videoItems"].forEach(id=>{const target=document.getElementById(id);target.textContent="Portfolio is temporarily unavailable."})}
+})();
+</script>
 <script>
 document.getElementById("trackingLookupForm").addEventListener("submit",function(event){event.preventDefault();const token=document.getElementById("trackingToken").value.trim();if(token)location.href="/track.html?token="+encodeURIComponent(token)});
 
