@@ -191,16 +191,11 @@ function renderPortfolio(items){
 (async()=>{
   try{
     const result=await portfolioStorage.listFiles("artworkimages",[Query.limit(100)]);
-    const files=result.files||[];
-    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".png"));
-    const metadata=[];
-    for(const metaFile of metadataFiles){
-      try{const response=await fetch(portfolioStorage.getFileView("artworkimages",metaFile.$id).toString());if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}}catch(_){}
-    }
-    const byId=new Map(files.map(file=>[file.$id,file]));
-    const latest=new Map();
-    metadata.forEach(meta=>{const prev=latest.get(meta.fileId);if(!prev||String(meta.createdAt||"")>String(prev.createdAt||""))latest.set(meta.fileId,meta)});
-    const items=[...latest.values()].filter(meta=>meta.published!==false).map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
+    const items=(result.files||[]).filter(file=>(file.name||"").startsWith("kidarts-portfolio__")).map(file=>{
+      const parts=file.name.split("__");let title="",description="";
+      try{title=decodeURIComponent(parts[2]||"");description=decodeURIComponent(parts[3]||"")}catch{}
+      return {file,meta:{category:parts[1]||"pencil",title,description,published:true}};
+    });
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     renderPortfolio(items);
   }catch(error){["pencilItems","photographyItems","designItems","videoItems"].forEach(id=>{const target=document.getElementById(id);target.textContent="Portfolio is temporarily unavailable."})}
