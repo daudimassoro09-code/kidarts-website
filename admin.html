@@ -26,7 +26,7 @@
 <h2 class="section-title">Support the Creator donations</h2><div id="donations"></div>
 </section></main>
 <script type="module">
-import {Client,Account,Functions,Storage,ID,Permission,Role} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+import {Client,Account,Functions,Storage,ID,Permission,Role,Query} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
 const client=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
 const account=new Account(client),functions=new Functions(client),storage=new Storage(client),FUNCTION_ID="kidarts-order-handler",ARTWORK_BUCKET_ID="artworkimages";
 const $=id=>document.getElementById(id),loginPanel=$("loginPanel"),dashboard=$("dashboard");
@@ -54,7 +54,7 @@ function decodePortfolioName(name){
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
-    const result=await storage.listFiles(ARTWORK_BUCKET_ID,[]);
+    const result=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
     const items=(result.files||[]).map(file=>({file,meta:decodePortfolioName(file.name)})).filter(item=>item.meta);
     if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
