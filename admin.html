@@ -91,11 +91,22 @@ $("portfolioForm").addEventListener("submit",async event=>{
   if(category!=="videos"&&!file.type.startsWith("image/")){$("portfolioMessage").textContent="Choose an image for this collection.";return}
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
   try{
-    const namedFile=new File([file],portfolioFileName(category,title,description,file.name),{type:file.type,lastModified:file.lastModified});
-    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),namedFile,[Permission.read(Role.any())]);
+    if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
+    const safeName=portfolioFileName(category,title,description,file.name);
+    let uploadFile;
+    try{uploadFile=new File([file],safeName,{type:file.type,lastModified:file.lastModified})}
+    catch{uploadFile=file}
+    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
-    $("portfolioForm").reset();await loadPortfolio();
-  }catch(error){$("portfolioMessage").textContent=(error?.message||String(error)||"Upload failed.")+(error?.code?" (code "+error.code+")":"")+". Your selected file is still here; check your internet connection and try again. If it still fails, tell me the exact message shown."}
+    $("portfolioForm").reset();
+    if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
+    portfolioImagePreview.style.display="none";portfolioVideoPreview.style.display="none";
+    portfolioFileInfo.textContent="Your selected file preview will appear here before publishing.";
+    await loadPortfolio();
+  }catch(error){
+    const details=[error?.message||String(error)||"Unknown upload error",error?.type?"type: "+error.type:"",error?.code?"code: "+error.code:"",error?.response?"response: "+JSON.stringify(error.response):""].filter(Boolean).join(" | ");
+    $("portfolioMessage").textContent="Upload failed: "+details+". File remains selected. Please retry on a stable connection; if it fails again, share this exact error message (never share passwords or keys).";
+  }
   finally{button.disabled=false}
 });
 function renderOrders(rows){$("orders").replaceChildren();if(!rows.length){$("orders").append(text("p","No customer orders yet.","muted"));return}
