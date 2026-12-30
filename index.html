@@ -198,7 +198,9 @@ function renderPortfolio(items){
       try{const response=await fetch(portfolioStorage.getFileView("artworkimages",metaFile.$id).toString());if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}}catch(_){}
     }
     const byId=new Map(files.map(file=>[file.$id,file]));
-    const items=metadata.map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
+    const latest=new Map();
+    metadata.forEach(meta=>{const prev=latest.get(meta.fileId);if(!prev||String(meta.createdAt||"")>String(prev.createdAt||""))latest.set(meta.fileId,meta)});
+    const items=[...latest.values()].filter(meta=>meta.published!==false).map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     renderPortfolio(items);
   }catch(error){["pencilItems","photographyItems","designItems","videoItems"].forEach(id=>{const target=document.getElementById(id);target.textContent="Portfolio is temporarily unavailable."})}
