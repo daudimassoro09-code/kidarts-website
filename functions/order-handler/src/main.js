@@ -219,11 +219,11 @@ export default async ({ req, res, log }) => {
         data.deliveryMethod = body.deliveryMethod;
         if (body.deliveryMethod === "headquarters_pickup") data.deliveryPrice = 0;
       }
-      if (body.artworkPrice !== undefined || body.deliveryPrice !== undefined || body.deliveryMethod !== undefined) {
-        const artworkTotal = data.artworkPrice ?? Number(existing.artworkPrice || 0);
-        const deliveryTotal = data.deliveryPrice ?? Number(existing.deliveryPrice || 0);
-        data.amount = artworkTotal + deliveryTotal;
-      }
+      // Always recalculate the recorded order total from the saved price components.
+      // Payment status is independent of the amount and must never reset the total.
+      const artworkTotal = data.artworkPrice ?? Number(existing.artworkPrice ?? existing.amount ?? 0);
+      const deliveryTotal = data.deliveryPrice ?? Number(existing.deliveryPrice ?? 0);
+      data.amount = artworkTotal + deliveryTotal;
       if (body.quoteStatus !== undefined) {
         if (!allowedQuoteStatuses.includes(body.quoteStatus)) return jsonResponse(res, { success: false, message: "Invalid quotation status." }, 400);
         data.quoteStatus = body.quoteStatus;
