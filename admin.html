@@ -105,7 +105,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
     uploadStage="checking your admin session";
     const currentUser=await account.get();
     uploadStage="uploading the original artwork file to Appwrite Storage";
-    const filePermissions=[Permission.read(Role.any()),Permission.update(Role.user(currentUser.$id))];
+    const filePermissions=[Permission.read(Role.any())];
     const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,filePermissions);
     // Rename the stored file after upload, rather than wrapping the Android
     // file in a new File/Blob before the network request.
