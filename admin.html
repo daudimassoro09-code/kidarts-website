@@ -11,15 +11,16 @@
 <h2 class="section-title">Support the Creator donations</h2><div id="donations"></div>
 </section></main>
 <script type="module">
-import {Client,Account,Functions} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+import {Client,Account,Functions,Storage,ID} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
 const client=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
-const account=new Account(client),functions=new Functions(client),FUNCTION_ID="kidarts-order-handler";
+const account=new Account(client),functions=new Functions(client),storage=new Storage(client),FUNCTION_ID="kidarts-order-handler",ARTWORK_BUCKET_ID="artworkimages";
 const $=id=>document.getElementById(id),loginPanel=$("loginPanel"),dashboard=$("dashboard");
 function text(tag,value,cls){const el=document.createElement(tag);el.textContent=value??"";if(cls)el.className=cls;return el}
 async function call(method,body){const ex=await functions.createExecution(FUNCTION_ID,body?JSON.stringify(body):"",false,undefined,method,{"Content-Type":"application/json"});let data={};try{data=ex.responseBody?JSON.parse(ex.responseBody):{}}catch{}if(ex.responseStatusCode<200||ex.responseStatusCode>=300||!data.success)throw new Error(data.message||"Request failed.");return data}
 function showDash(){loginPanel.classList.add("hidden");dashboard.classList.remove("hidden");$("logout").classList.remove("hidden")}
 function showLogin(){dashboard.classList.add("hidden");loginPanel.classList.remove("hidden");$("logout").classList.add("hidden")}
 function field(parent,label,value,type="text",opts={}){const wrap=document.createElement("label");wrap.textContent=label;const el=type==="select"?document.createElement("select"):type==="textarea"?document.createElement("textarea"):document.createElement("input");if(type!=="select"&&type!=="textarea")el.type=type; if(type==="select")opts.options.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;el.append(o)});el.value=value??"";wrap.append(el);parent.append(wrap);return el}
+function addPhotoUpload(parent,label,target){const wrap=document.createElement("div");wrap.style.margin="0 0 14px";const title=text("label",label+" — upload from phone");title.style.display="block";const picker=document.createElement("input");picker.type="file";picker.accept="image/*";picker.style.marginBottom="5px";const button=document.createElement("button");button.type="button";button.textContent="Upload photo";const status=text("p","","muted");status.style.margin="4px 0 0";button.addEventListener("click",async()=>{const file=picker.files?.[0];if(!file){status.textContent="Choose a photo first.";return}button.disabled=true;status.textContent="Uploading photo...";try{const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file);target.value=storage.getFileView(ARTWORK_BUCKET_ID,uploaded.$id).toString();status.textContent="Uploaded. Save the order updates to publish the photo on the tracking page."}catch(error){status.textContent=error.message||"Upload failed. Check the bucket permissions and try again."}finally{button.disabled=false}});wrap.append(title,picker,button,status);parent.append(wrap)}
 function renderOrders(rows){$("orders").replaceChildren();if(!rows.length){$("orders").append(text("p","No customer orders yet.","muted"));return}
 rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",r.customerName||"Customer"));card.append(text("p","Phone: "+(r.customerPhone||"—")+" | Service: "+(r.orderType||"—")));card.append(text("p","Customer request: "+(r.requestDescription||"No description provided.")));card.append(text("p","Payment: "+(r.paymentStatus||"pending")+" | Quote: "+(r.quoteStatus||"pending")+" | Artwork: "+(r.artworkStatus||"not_started"),"status"));
 const grid=document.createElement("div");grid.className="grid";
@@ -31,9 +32,9 @@ const progress=field(grid,"Artwork completion (%)",r.progressPercent??0,"number"
 progress.min="0";progress.max="100";progress.step="1";
 const artworkStatus=field(grid,"Artwork stage",r.artworkStatus||"not_started","select",{options:[["not_started","Not started"],["in_progress","In progress"],["finishing","Finishing"],["completed","Completed"],["ready_to_ship","Ready to ship"]]});
 const message=field(grid,"Progress message",r.progressMessage||"","textarea");
-const pPhoto=field(grid,"Progress photo URL",r.progressPhotoUrl||"");
-const finished=field(grid,"Finished artwork photo URL",r.finishedArtworkPhotoUrl||"");
-const packaged=field(grid,"Packaged artwork photo URL",r.packagedArtworkPhotoUrl||"");
+const pPhoto=field(grid,"Progress photo URL",r.progressPhotoUrl||"");addPhotoUpload(grid,"Progress photo",pPhoto);
+const finished=field(grid,"Finished artwork photo URL",r.finishedArtworkPhotoUrl||"");addPhotoUpload(grid,"Finished artwork photo",finished);
+const packaged=field(grid,"Packaged artwork photo",r.packagedArtworkPhotoUrl||"");addPhotoUpload(grid,"Packaged artwork photo",packaged);
 const payment=field(grid,"Payment status",r.paymentStatus||"pending","select",{options:[["pending","Payment pending"],["paid","Paid — verified"]]});
 const paymentRef=field(grid,"Payment reference",r.paymentReference||"");
 const deliveryStatus=field(grid,"Delivery status",r.deliveryStatus||"not_shipped","select",{options:[["not_shipped","Not shipped"],["ready_for_collection","Ready for collection"],["shipped","Shipped"],["delivered","Delivered"]]});
