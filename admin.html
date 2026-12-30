@@ -90,10 +90,18 @@ $("portfolioForm").addEventListener("submit",async event=>{
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
-    // Store category and a short title in the Appwrite file ID. This avoids a second update request,
-    // which requires extra Appwrite permissions, and uploads the original phone-selected file unchanged.
-    const portfolioId=portfolioFileId(category,title);
-    await storage.createFile(ARTWORK_BUCKET_ID,portfolioId,file,[Permission.read(Role.any())]);
+    // Use the same upload pattern as the working Progress Photo uploader: Appwrite-generated ID
+    // and the original phone-selected File object. Keep the selected category/title in a small
+    // companion metadata file so no file update permission or file renaming is required.
+    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+    const metadata={kind:"kidarts-portfolio",fileId:uploaded.$id,category,title,description,createdAt:new Date().toISOString()};
+    const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+uploaded.$id+".json",{type:"application/json"});
+    try{
+      await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),metadataFile,[Permission.read(Role.any())]);
+    }catch(metadataError){
+      await storage.deleteFile(ARTWORK_BUCKET_ID,uploaded.$id).catch(()=>{});
+      throw metadataError;
+    }
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
