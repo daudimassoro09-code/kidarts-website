@@ -132,7 +132,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Storage permissions as the successful artwork upload and avoids function-key scope issues.
     uploadStage="saving the portfolio title and collection";
     const metadata={kind:"kidarts-portfolio",fileId:artworkFile.$id,category,title,description,published:true,createdAt:new Date().toISOString()};
-    const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+artworkFile.$id+"-"+ID.unique()+".png",{type:"application/json"});
+    const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+artworkFile.$id+"-"+ID.unique()+".png",{type:"image/png"});
     await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),metadataFile,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
