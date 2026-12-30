@@ -170,11 +170,6 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 import {Client,Storage,Query} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
 const portfolioClient=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
 const portfolioStorage=new Storage(portfolioClient);
-function portfolioMeta(file){
-  const match=/^ka-(pencil|photography|design|videos)-([a-z0-9-]+)-[a-z0-9]+$/i.exec(file.$id||"");
-  if(!match)return null;
-  return {category:match[1].toLowerCase(),title:match[2].replace(/-/g," ").replace(/\b\w/g,ch=>ch.toUpperCase()),description:""};
-}
 function renderPortfolio(items){
   const groups={pencil:"pencilItems",photography:"photographyItems",design:"designItems",videos:"videoItems"};
   Object.values(groups).forEach(id=>document.getElementById(id).replaceChildren());
@@ -196,7 +191,14 @@ function renderPortfolio(items){
 (async()=>{
   try{
     const result=await portfolioStorage.listFiles("artworkimages",[Query.limit(100)]);
-    const items=(result.files||[]).map(file=>({file,meta:portfolioMeta(file)})).filter(item=>item.meta);
+    const files=result.files||[];
+    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".json"));
+    const metadata=[];
+    for(const metaFile of metadataFiles){
+      try{const response=await fetch(portfolioStorage.getFileView("artworkimages",metaFile.$id).toString());if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}}catch(_){}
+    }
+    const byId=new Map(files.map(file=>[file.$id,file]));
+    const items=metadata.map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     renderPortfolio(items);
   }catch(error){["pencilItems","photographyItems","designItems","videoItems"].forEach(id=>{const target=document.getElementById(id);target.textContent="Portfolio is temporarily unavailable."})}
