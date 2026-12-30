@@ -80,16 +80,27 @@ async function loadPortfolio(){
       }catch(_){}
     }
     const byId=new Map(files.map(file=>[file.$id,file]));
-    const items=metadata.map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
+    const latest=new Map();
+    metadata.forEach(meta=>{const prev=latest.get(meta.fileId);if(!prev||String(meta.createdAt||"")>String(prev.createdAt||""))latest.set(meta.fileId,meta)});
+    const items=[...latest.values()].map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
     if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     items.forEach(({file,meta})=>{
       const card=document.createElement("article");card.className="order";
       card.append(text("h3",meta.title||"Untitled artwork"));
-      card.append(text("p",(meta.category||"Portfolio")+" · "+(file.mimeType||"media"),"muted"));
+      const published=meta.published!==false;
+      card.append(text("p",(meta.category||"Portfolio")+" · "+(file.mimeType||"media")+" · "+(published?"Published":"Unpublished"),"muted"));
       if(meta.description)card.append(text("p",meta.description));
       const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
-      target.append(card);
+      const toggle=document.createElement("button");toggle.type="button";toggle.textContent=published?"Unpublish":"Publish";
+      toggle.addEventListener("click",async()=>{
+        toggle.disabled=true;
+        try{
+          await call("POST",{type:"portfolioStatus",fileId:meta.fileId,category:meta.category,title:meta.title||"",description:meta.description||"",published:!published});
+          await loadPortfolio();
+        }catch(error){$("portfolioMessage").textContent="Could not change publication status: "+(error.message||String(error));toggle.disabled=false}
+      });
+      card.append(toggle);target.append(card);
     });
   }catch(error){target.append(text("p","Could not load portfolio: "+(error.message||"Check bucket read permission."),"muted"))}
 }
