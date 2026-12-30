@@ -114,27 +114,18 @@ $("portfolioForm").addEventListener("submit",async event=>{
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
-    // Use the same upload pattern as the working Progress Photo uploader: Appwrite-generated ID
-    // and the original phone-selected File object. Keep the selected category/title in a small
-    // companion metadata file so no file update permission or file renaming is required.
+    // Upload the original phone-selected File directly, using the same Appwrite SDK
+    // path already proven by the working progress-photo uploader.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
-    // Read from the same object URL already used by the visible preview.
-    // This avoids Android document-provider FileReader permission errors on the original File handle.
-    if(!portfolioPreviewUrl)throw new Error("The preview is no longer available. Please select the photo again.");
-    const previewResponse=await fetch(portfolioPreviewUrl);
-    if(!previewResponse.ok)throw new Error("Could not read the selected preview file.");
-    const previewBlob=await previewResponse.blob();
-    const previewBytes=new Uint8Array(await previewBlob.arrayBuffer());
-    let binary="";
-    for(let offset=0;offset<previewBytes.length;offset+=0x8000){
-      binary+=String.fromCharCode(...previewBytes.subarray(offset,Math.min(offset+0x8000,previewBytes.length)));
+    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+    // Save the collection/title as a small metadata record through the existing admin function.
+    try{
+      await call("POST",{type:"portfolioStatus",fileId:uploaded.$id,category,title,description,published:true});
+    }catch(metadataError){
+      $("portfolioMessage").textContent="Your file uploaded, but its portfolio details could not be saved: "+(metadataError.message||String(metadataError))+". Please do not upload it again yet; tell me this message.";
+      await loadPortfolio();
+      return;
     }
-    const fileBase64=btoa(binary);
-    const result=await call("POST",{
-      type:"portfolioUpload",category,title,description,
-      fileName:file.name,fileType:file.type,fileBase64
-    });
-    if(!result.fileId)throw new Error(result.message||"The server did not confirm the upload.");
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
