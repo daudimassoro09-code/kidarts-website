@@ -112,14 +112,17 @@ $("portfolioForm").addEventListener("submit",async event=>{
   if(category==="videos"&&!isVideo){$("portfolioMessage").textContent="Choose a video for the Drawing Process Videos collection.";return}
   if(category!=="videos"&&!file.type.startsWith("image/")){$("portfolioMessage").textContent="Choose an image for this collection.";return}
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
+  let uploadStage="checking connection";
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
     // Upload the original phone-selected File directly, using the same Appwrite SDK
     // path already proven by the working progress-photo uploader.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
+    uploadStage="uploading the image to Appwrite Storage";
     const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
     // Save the collection/title as a small metadata record through the existing admin function.
     try{
+      uploadStage="saving the portfolio title and collection";
       await call("POST",{type:"portfolioStatus",fileId:uploaded.$id,category,title,description,published:true});
     }catch(metadataError){
       $("portfolioMessage").textContent="Your file uploaded, but its portfolio details could not be saved: "+(metadataError.message||String(metadataError))+". Please do not upload it again yet; tell me this message.";
@@ -133,7 +136,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
     portfolioFileInfo.textContent="Your selected file preview will appear here before publishing.";
     await loadPortfolio();
   }catch(error){
-    const details=[error?.message||String(error)||"Unknown upload error",error?.type?"type: "+error.type:"",error?.code?"code: "+error.code:"",error?.response?"response: "+JSON.stringify(error.response):""].filter(Boolean).join(" | ");
+    const details=["Stage: "+uploadStage,error?.message||String(error)||"Unknown upload error",error?.type?"type: "+error.type:"",error?.code?"code: "+error.code:"",error?.response?"response: "+JSON.stringify(error.response):""].filter(Boolean).join(" | ");
     $("portfolioMessage").textContent="Upload failed: "+details+". File remains selected. Please retry on a stable connection; if it fails again, share this exact error message (never share passwords or keys).";
   }
   finally{button.disabled=false}
