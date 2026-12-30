@@ -66,6 +66,25 @@ portfolioPicker.addEventListener("change",()=>{
   else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
+async function preparePortfolioUpload(file){
+  if(!file.type.startsWith("image/") || file.size < 700*1024) return file;
+  const image = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("The selected image could not be opened. Please choose it again."));image.src=objectUrl});
+    const maxSide=1800,scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext("2d");
+    if(!ctx) return file;
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    const type="image/webp";
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,0.82));
+    if(!blob || blob.size>=file.size) return file;
+    return new File([blob],file.name.replace(/\\.[^.]+$/,"")+".webp",{type, lastModified:Date.now()});
+  } finally { URL.revokeObjectURL(objectUrl); }
+}
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
@@ -106,10 +125,12 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Use the same upload pattern as the working Progress Photo uploader: Appwrite-generated ID
     // and the original phone-selected File object. Keep the selected category/title in a small
     // companion metadata file so no file update permission or file renaming is required.
-    $("portfolioMessage").textContent="Uploading artwork file...";
+    $("portfolioMessage").textContent="Preparing your file for a reliable upload...";
+    const uploadFile=await preparePortfolioUpload(file);
+    $("portfolioMessage").textContent="Uploading artwork file ("+(uploadFile.size/1024/1024).toFixed(2)+" MB)...";
     let uploaded;
     try{
-      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,[Permission.read(Role.any())]);
     }catch(uploadError){
       throw new Error("Artwork upload request failed: "+(uploadError?.message||String(uploadError))+(uploadError?.type?" ("+uploadError.type+")":""));
     }
