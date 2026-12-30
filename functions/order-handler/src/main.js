@@ -1,4 +1,5 @@
-import { Client, TablesDB, ID, Account } from "node-appwrite";
+import { Client, TablesDB, ID, Account, Query } from "node-appwrite";
+import { randomBytes } from "node:crypto";
 
 const allowedServices = [
   "Custom pencil portrait",
@@ -6,8 +7,11 @@ const allowedServices = [
   "Photography",
   "Graphic design"
 ];
-
 const allowedPayments = ["M-Pesa", "Airtel Money", "HaloPesa", "Mixx by Yas"];
+const allowedDeliveryMethods = ["bus_station", "headquarters_pickup"];
+const allowedArtworkStatuses = ["not_started", "in_progress", "finishing", "completed", "ready_to_ship"];
+const allowedDeliveryStatuses = ["not_shipped", "ready_for_collection", "shipped", "delivered"];
+const allowedQuoteStatuses = ["pending", "accepted", "negotiating", "declined"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://kidarts-website.vercel.app",
@@ -15,7 +19,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, X-Appwrite-User-JWT",
   "Content-Type": "application/json"
 };
-
 const jsonResponse = (res, data, status = 200) => res.json(data, status, corsHeaders);
 
 function databaseClient(req) {
@@ -24,116 +27,239 @@ function databaseClient(req) {
     .setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID)
     .setKey(req.headers["x-appwrite-key"]);
 }
-
 async function requireAdmin(req, log) {
   const headers = req.headers || {};
-  const jwtHeader = Object.keys(headers).find(
-    key => key.toLowerCase() === "x-appwrite-user-jwt"
-  );
+  const jwtHeader = Object.keys(headers).find(key => key.toLowerCase() === "x-appwrite-user-jwt");
   const jwt = jwtHeader ? headers[jwtHeader] : null;
-
-  // Log only whether required values exist. Never log the JWT itself.
   log("Admin auth check: JWT present=" + Boolean(jwt));
-  log("Admin auth check: ADMIN_USER_ID configured=" + Boolean(process.env.ADMIN_USER_ID));
-
   if (!jwt || !process.env.ADMIN_USER_ID) return false;
-
   const userClient = new Client()
     .setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT)
     .setProject(process.env.APPWRITE_FUNCTION_PROJECT_ID)
     .setJWT(jwt);
-
-  const account = new Account(userClient);
-  const user = await account.get();
-  log("Admin auth check: authenticated user matched=" + (user.$id === process.env.ADMIN_USER_ID));
+  const user = await new Account(userClient).get();
   return user.$id === process.env.ADMIN_USER_ID;
+}
+function readBody(req) {
+  return req.bodyJson ?? JSON.parse(req.bodyText || "{}");
+}
+function safeText(value, max = 500) {
+  return String(value ?? "").trim().slice(0, max);
+}
+function validMoney(value) {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= 0 && number <= 100000000 ? number : null;
+}
+function publicOrder(row) {
+  return {
+    customerName: row.customerName,
+    orderType: row.orderType,
+    amount: row.amount,
+    artworkPrice: row.artworkPrice,
+    deliveryPrice: row.deliveryPrice,
+    paymentStatus: row.paymentStatus,
+    paymentMethod: row.paymentMethod,
+    quoteStatus: row.quoteStatus,
+    artworkStatus: row.artworkStatus,
+    progressPercent: row.progressPercent,
+    progressMessage: row.progressMessage,
+    progressUpdatedAt: row.progressUpdatedAt,
+    progressPhotoUrl: row.progressPhotoUrl,
+    finishedArtworkPhotoUrl: row.finishedArtworkPhotoUrl,
+    deliveryMethod: row.deliveryMethod,
+    deliveryRegion: row.deliveryRegion,
+    deliveryDistrict: row.deliveryDistrict,
+    deliveryTown: row.deliveryTown,
+    busStation: row.busStation,
+    deliveryStatus: row.deliveryStatus,
+    busCompany: row.busCompany,
+    parcelReference: row.parcelReference,
+    packagedArtworkPhotoUrl: row.packagedArtworkPhotoUrl,
+    deliveryUpdatedAt: row.deliveryUpdatedAt,
+    paymentRequestedAt: row.paymentRequestedAt
+  };
 }
 
 export default async ({ req, res, log }) => {
   if (req.method === "OPTIONS") return res.text("", 200, corsHeaders);
-
   try {
     const tablesDB = new TablesDB(databaseClient(req));
+    const databaseId = process.env.APPWRITE_DATABASE_ID;
+    const ordersTableId = process.env.APPWRITE_TABLE_ID;
+    const donationsTableId = process.env.APPWRITE_DONATIONS_TABLE_ID || "creatorDonations";
 
     if (req.method === "POST") {
-      const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
-      const customerName = String(body.name || "").trim();
-      const customerPhone = String(body.phone || "").trim();
-      const orderType = String(body.service || "").trim();
-      const paymentMethod = String(body.payment || "").trim();
+      const body = readBody(req);
 
+      if (body.type === "donation") {
+        const donorName = safeText(body.donorName, 150);
+        const donorPhone = safeText(body.donorPhone, 30);
+        const amount = validMoney(body.amount);
+        const paymentMethod = safeText(body.paymentMethod, 50);
+        const donorMessage = safeText(body.donorMessage, 500);
+        if (!amount || amount < 1 || !paymentMethod || !allowedPayments.includes(paymentMethod)) {
+          return jsonResponse(res, { success: false, message: "Enter a valid donation amount and payment method." }, 400);
+        }
+        const donation = await tablesDB.createRow({
+          databaseId, tableId: donationsTableId, rowId: ID.unique(),
+          data: { donorName, donorPhone, amount, paymentMethod, paymentStatus: "pending", donorMessage }
+        });
+        log("KIDARTS donation request saved.");
+        return jsonResponse(res, { success: true, donationId: donation.$id, message: "Thank you. Your support request has been received." });
+      }
+
+      const customerName = safeText(body.name, 120);
+      const customerPhone = safeText(body.phone, 40);
+      const orderType = safeText(body.service, 120);
+      const paymentMethod = safeText(body.payment, 50);
       if (!customerName || !customerPhone || !orderType || !paymentMethod) {
         return jsonResponse(res, { success: false, message: "Please complete all required fields." }, 400);
-      }
-      if (customerName.length > 120 || customerPhone.length > 40) {
-        return jsonResponse(res, { success: false, message: "Some fields are too long." }, 400);
       }
       if (!allowedServices.includes(orderType) || !allowedPayments.includes(paymentMethod)) {
         return jsonResponse(res, { success: false, message: "Please choose a valid service and payment method." }, 400);
       }
-
-      await tablesDB.createRow({
-        databaseId: process.env.APPWRITE_DATABASE_ID,
-        tableId: process.env.APPWRITE_TABLE_ID,
-        rowId: ID.unique(),
+      const deliveryMethod = safeText(body.deliveryMethod, 50) || "bus_station";
+      if (!allowedDeliveryMethods.includes(deliveryMethod)) {
+        return jsonResponse(res, { success: false, message: "Please choose a valid delivery method." }, 400);
+      }
+      const trackingToken = randomBytes(32).toString("hex");
+      const order = await tablesDB.createRow({
+        databaseId, tableId: ordersTableId, rowId: ID.unique(),
         data: {
-          customerName,
-          customerPhone,
-          orderType,
+          customerName, customerPhone, orderType,
           framing: String(body.frame || "No") === "Yes",
           lamination: String(body.lamination || "No") === "Yes",
-          amount: 0,
-          paymentMethod,
-          paymentStatus: "pending",
-          orderStatus: "new"
+          amount: 0, artworkPrice: 0, deliveryPrice: 0,
+          paymentMethod, paymentStatus: "pending", orderStatus: "new",
+          deliveryMethod,
+          deliveryRegion: safeText(body.deliveryRegion, 100),
+          deliveryDistrict: safeText(body.deliveryDistrict, 100),
+          deliveryTown: safeText(body.deliveryTown, 100),
+          busStation: safeText(body.busStation, 150),
+          deliveryInstructions: safeText(body.deliveryInstructions, 500),
+          deliveryStatus: "not_shipped",
+          quoteStatus: "pending",
+          artworkStatus: "not_started",
+          progressPercent: 0,
+          progressMessage: "Your request has been received.",
+          trackingToken
         }
       });
-
       log("KIDARTS order saved successfully.");
-      return jsonResponse(res, { success: true, message: "Your artwork request has been received." });
+      return jsonResponse(res, {
+        success: true,
+        message: "Your artwork request has been received.",
+        trackingUrl: "https://kidarts-website.vercel.app/track.html?token=" + trackingToken,
+        orderId: order.$id
+      });
     }
 
-    if (req.method === "GET" || req.method === "PATCH") {
+    if (req.method === "GET") {
+      const token = safeText(req.query?.token, 128);
+      if (token) {
+        const found = await tablesDB.listRows({
+          databaseId, tableId: ordersTableId,
+          queries: [Query.equal("trackingToken", token), Query.limit(1)]
+        });
+        if (!found.rows?.length) return jsonResponse(res, { success: false, message: "Tracking link not found." }, 404);
+        return jsonResponse(res, { success: true, order: publicOrder(found.rows[0]) });
+      }
       if (!(await requireAdmin(req, log))) {
         return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
       }
+      const [orders, donations] = await Promise.all([
+        tablesDB.listRows({ databaseId, tableId: ordersTableId, queries: [] }),
+        tablesDB.listRows({ databaseId, tableId: donationsTableId, queries: [] })
+      ]);
+      return jsonResponse(res, { success: true, rows: orders.rows || [], donations: donations.rows || [] });
+    }
 
-      if (req.method === "GET") {
-        const result = await tablesDB.listRows({
-          databaseId: process.env.APPWRITE_DATABASE_ID,
-          tableId: process.env.APPWRITE_TABLE_ID,
-          queries: []
-        });
-        return jsonResponse(res, { success: true, rows: result.rows || [] });
+    if (req.method === "PATCH") {
+      if (!(await requireAdmin(req, log))) {
+        return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
       }
+      const body = readBody(req);
+      const rowId = safeText(body.rowId, 128);
+      if (!rowId) return jsonResponse(res, { success: false, message: "Missing record ID." }, 400);
 
-      const body = req.bodyJson ?? JSON.parse(req.bodyText || "{}");
-      const rowId = String(body.rowId || "").trim();
-      const paymentStatus = String(body.paymentStatus || "").trim();
-      const orderStatus = String(body.orderStatus || "").trim();
-
-      if (!rowId) return jsonResponse(res, { success: false, message: "Missing order ID." }, 400);
-      const allowedPaymentStatuses = ["pending", "paid"];
-      const allowedOrderStatuses = ["new", "in progress", "completed", "cancelled"];
-      if (!allowedPaymentStatuses.includes(paymentStatus) || !allowedOrderStatuses.includes(orderStatus)) {
-        return jsonResponse(res, { success: false, message: "Invalid order status." }, 400);
-      }
-
-      const updateData = { paymentStatus, orderStatus };
-      if (body.amount !== undefined) {
-        const amount = Number(body.amount);
-        if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) {
-          return jsonResponse(res, { success: false, message: "Enter a valid price in TZS." }, 400);
+      if (body.recordType === "donation") {
+        const paymentStatus = safeText(body.paymentStatus, 50);
+        if (!["pending", "received", "rejected"].includes(paymentStatus)) {
+          return jsonResponse(res, { success: false, message: "Invalid donation payment status." }, 400);
         }
-        updateData.amount = amount;
+        const data = { paymentStatus };
+        if (paymentStatus === "received") data.paymentVerifiedAt = new Date().toISOString();
+        if (body.paymentReference !== undefined) data.paymentReference = safeText(body.paymentReference, 150);
+        const updated = await tablesDB.updateRow({ databaseId, tableId: donationsTableId, rowId, data });
+        return jsonResponse(res, { success: true, row: updated, message: "Donation updated." });
       }
 
-      const updated = await tablesDB.updateRow({
-        databaseId: process.env.APPWRITE_DATABASE_ID,
-        tableId: process.env.APPWRITE_TABLE_ID,
-        rowId,
-        data: updateData
-      });
+      const data = {};
+      if (body.artworkPrice !== undefined) {
+        const price = validMoney(body.artworkPrice);
+        if (price === null) return jsonResponse(res, { success: false, message: "Enter a valid artwork price." }, 400);
+        data.artworkPrice = price;
+      }
+      if (body.deliveryPrice !== undefined) {
+        const price = validMoney(body.deliveryPrice);
+        if (price === null) return jsonResponse(res, { success: false, message: "Enter a valid delivery price." }, 400);
+        data.deliveryPrice = body.deliveryMethod === "headquarters_pickup" ? 0 : price;
+      }
+      if (body.deliveryMethod !== undefined) {
+        if (!allowedDeliveryMethods.includes(body.deliveryMethod)) return jsonResponse(res, { success: false, message: "Invalid delivery method." }, 400);
+        data.deliveryMethod = body.deliveryMethod;
+        if (body.deliveryMethod === "headquarters_pickup") data.deliveryPrice = 0;
+      }
+      if (body.artworkPrice !== undefined || body.deliveryPrice !== undefined || body.deliveryMethod !== undefined) {
+        data.amount = (data.artworkPrice ?? 0) + (data.deliveryPrice ?? 0);
+      }
+      if (body.quoteStatus !== undefined) {
+        if (!allowedQuoteStatuses.includes(body.quoteStatus)) return jsonResponse(res, { success: false, message: "Invalid quotation status." }, 400);
+        data.quoteStatus = body.quoteStatus;
+      }
+      if (body.progressPercent !== undefined) {
+        const percent = Number(body.progressPercent);
+        if (!Number.isInteger(percent) || percent < 0 || percent > 100) return jsonResponse(res, { success: false, message: "Progress must be between 0 and 100." }, 400);
+        data.progressPercent = percent;
+        data.progressUpdatedAt = new Date().toISOString();
+        if (percent === 100) {
+          data.artworkStatus = "completed";
+          data.paymentRequestedAt = new Date().toISOString();
+        } else if (percent > 0) {
+          data.artworkStatus = "in_progress";
+        }
+      }
+      if (body.artworkStatus !== undefined) {
+        if (!allowedArtworkStatuses.includes(body.artworkStatus)) return jsonResponse(res, { success: false, message: "Invalid artwork status." }, 400);
+        data.artworkStatus = body.artworkStatus;
+      }
+      if (body.progressMessage !== undefined) data.progressMessage = safeText(body.progressMessage, 500);
+      for (const field of ["progressPhotoUrl", "finishedArtworkPhotoUrl", "packagedArtworkPhotoUrl"]) {
+        if (body[field] !== undefined) data[field] = safeText(body[field], 2000);
+      }
+      if (body.paymentReference !== undefined) data.paymentReference = safeText(body.paymentReference, 150);
+      if (body.paymentStatus !== undefined) {
+        if (!["pending", "paid"].includes(body.paymentStatus)) return jsonResponse(res, { success: false, message: "Invalid payment status." }, 400);
+        if (body.paymentStatus === "paid") data.paymentVerifiedAt = new Date().toISOString();
+        data.paymentStatus = body.paymentStatus;
+      }
+      if (body.orderStatus !== undefined) {
+        if (!["new", "in progress", "completed", "cancelled"].includes(body.orderStatus)) return jsonResponse(res, { success: false, message: "Invalid order status." }, 400);
+        data.orderStatus = body.orderStatus;
+      }
+      if (body.deliveryStatus !== undefined) {
+        if (!allowedDeliveryStatuses.includes(body.deliveryStatus)) return jsonResponse(res, { success: false, message: "Invalid delivery status." }, 400);
+        if (["ready_for_collection", "shipped", "delivered"].includes(body.deliveryStatus) && body.paymentStatus !== "paid") {
+          return jsonResponse(res, { success: false, message: "Confirm payment before updating delivery." }, 400);
+        }
+        data.deliveryStatus = body.deliveryStatus;
+        data.deliveryUpdatedAt = new Date().toISOString();
+      }
+      if (body.busCompany !== undefined) data.busCompany = safeText(body.busCompany, 150);
+      if (body.parcelReference !== undefined) data.parcelReference = safeText(body.parcelReference, 150);
+      if (!Object.keys(data).length) return jsonResponse(res, { success: false, message: "No changes supplied." }, 400);
+
+      const updated = await tablesDB.updateRow({ databaseId, tableId: ordersTableId, rowId, data });
       return jsonResponse(res, { success: true, row: updated, message: "Order updated." });
     }
 
