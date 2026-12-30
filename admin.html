@@ -83,6 +83,10 @@ async function preparePortfolioUpload(file){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,0.82));
     if(!blob || blob.size>=file.size) return file;
     return new File([blob],file.name.replace(/\\.[^.]+$/,"")+".webp",{type, lastModified:Date.now()});
+  } catch (_) {
+    // Some Android gallery files cannot be decoded by the browser canvas.
+    // Fall back to the original selected file instead of blocking the upload.
+    return file;
   } finally { URL.revokeObjectURL(objectUrl); }
 }
 async function loadPortfolio(){
