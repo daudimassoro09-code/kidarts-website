@@ -1,4 +1,4 @@
-import { Client, TablesDB, ID, Account, Query } from "node-appwrite";
+import { Client, TablesDB, ID, Account, Query, Storage, InputFile, Permission, Role } from "node-appwrite";
 import { randomBytes } from "node:crypto";
 
 const allowedServices = [
@@ -91,6 +91,53 @@ export default async ({ req, res, log }) => {
 
     if (req.method === "POST") {
       const body = readBody(req);
+
+      if (body.type === "portfolioUpload") {
+        if (!(await requireAdmin(req, log))) {
+          return jsonResponse(res, { success: false, message: "Admin access required." }, 401);
+        }
+        const category = safeText(body.category, 30);
+        const title = safeText(body.title, 40);
+        const description = safeText(body.description, 70);
+        const fileName = safeText(body.fileName, 180) || "portfolio-upload";
+        const fileBase64 = String(body.fileBase64 || "");
+        if (!["pencil", "photography", "design", "videos"].includes(category) || !title || !fileBase64) {
+          return jsonResponse(res, { success: false, message: "Missing portfolio details or file." }, 400);
+        }
+        const isVideo = category === "videos";
+        const isAllowedType = isVideo
+          ? /^video\/(mp4|webm|quicktime)$/i.test(safeText(body.fileType, 100))
+          : /^image\/(jpeg|png|webp|gif)$/i.test(safeText(body.fileType, 100));
+        if (!isAllowedType) return jsonResponse(res, { success: false, message: "Choose a supported image or video for this collection." }, 400);
+        const bytes = Buffer.from(fileBase64, "base64");
+        if (!bytes.length || bytes.length > 12 * 1024 * 1024) {
+          return jsonResponse(res, { success: false, message: "File is empty or exceeds the 12 MB upload limit." }, 413);
+        }
+        const storage = new Storage(databaseClient(req));
+        const bucketId = "artworkimages";
+        const file = await storage.createFile({
+          bucketId,
+          fileId: ID.unique(),
+          file: InputFile.fromBuffer(bytes, fileName),
+          permissions: [Permission.read(Role.any())]
+        });
+        const metadata = {
+          kind: "kidarts-portfolio",
+          fileId: file.$id,
+          category,
+          title,
+          description,
+          createdAt: new Date().toISOString()
+        };
+        await storage.createFile({
+          bucketId,
+          fileId: ID.unique(),
+          file: InputFile.fromBuffer(Buffer.from(JSON.stringify(metadata)), "kidarts-portfolio-" + file.$id + ".json"),
+          permissions: [Permission.read(Role.any())]
+        });
+        log("KIDARTS portfolio item uploaded through the server function.");
+        return jsonResponse(res, { success: true, fileId: file.$id, message: "Portfolio item published." });
+      }
 
       if (body.type === "donation") {
         const donorName = safeText(body.donorName, 150);
