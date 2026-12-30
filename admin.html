@@ -66,6 +66,36 @@ portfolioPicker.addEventListener("change",()=>{
   else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
+async function uploadPortfolioFile(file){
+  const fileId=ID.unique();
+  const permissions=[Permission.read(Role.any())];
+  try{
+    return await storage.createFile(ARTWORK_BUCKET_ID,fileId,file,permissions);
+  }catch(sdkError){
+    // Retry with the same Appwrite Storage REST endpoint using XMLHttpRequest.
+    // This is a compatibility fallback for Android browsers where fetch can fail
+    // on multipart file uploads even though the browser can reach Appwrite.
+    return await new Promise((resolve,reject)=>{
+      const form=new FormData();
+      form.append("fileId",fileId);
+      form.append("file",file,file.name);
+      permissions.forEach(permission=>form.append("permissions[]",permission));
+      const xhr=new XMLHttpRequest();
+      xhr.open("POST","https://fra.cloud.appwrite.io/v1/storage/buckets/"+encodeURIComponent(ARTWORK_BUCKET_ID)+"/files",true);
+      xhr.withCredentials=true;
+      xhr.setRequestHeader("X-Appwrite-Project","6b339d06002fee283502");
+      xhr.onload=()=>{
+        let data={};try{data=JSON.parse(xhr.responseText||"{}")}catch{}
+        if(xhr.status>=200&&xhr.status<300&&data.$id){resolve(data);return}
+        reject(new Error("Appwrite upload fallback returned HTTP "+xhr.status+": "+(data.message||xhr.statusText||"Unknown error")));
+      };
+      xhr.onerror=()=>reject(new Error("Both Appwrite upload methods failed. Check the Appwrite Storage request and browser connection."));
+      xhr.ontimeout=()=>reject(new Error("Appwrite upload timed out. Try again on a stable connection."));
+      xhr.timeout=120000;
+      xhr.send(form);
+    });
+  }
+}
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
@@ -109,9 +139,8 @@ $("portfolioForm").addEventListener("submit",async event=>{
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
     let uploaded;
     try{
-      // Match the working Progress Photo uploader exactly: pass the selected File
-      // directly to Appwrite Storage with a generated ID and public-read permission.
-      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+      // Use the standard Appwrite SDK first, then an Android-compatible XHR fallback.
+      uploaded=await uploadPortfolioFile(file);
     }catch(uploadError){
       throw new Error("Artwork upload request failed: "+(uploadError?.message||String(uploadError))+(uploadError?.type?" ("+uploadError.type+")":""));
     }
