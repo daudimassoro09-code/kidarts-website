@@ -1,5 +1,5 @@
-import { Client, TablesDB, ID, Account, Query, Storage, InputFile, Permission, Role } from "node-appwrite";
-import { randomBytes } from "node:crypto";
+const { Client, TablesDB, ID, Account, Query, Storage, InputFile, Permission, Role } = require("node-appwrite");
+const { randomBytes } = require("node:crypto");
 
 const allowedServices = [
   "Custom pencil portrait",
@@ -81,7 +81,7 @@ function publicOrder(row) {
   };
 }
 
-export default async ({ req, res, log }) => {
+module.exports = async ({ req, res, log }) => {
   if (req.method === "OPTIONS") return res.text("", 200, corsHeaders);
   try {
     const tablesDB = new TablesDB(databaseClient(req));
