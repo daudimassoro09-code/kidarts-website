@@ -167,7 +167,7 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 </footer>
 
 <script type="module">
-import {Client,Storage} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+import {Client,Storage,Query} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
 const portfolioClient=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
 const portfolioStorage=new Storage(portfolioClient);
 function portfolioMeta(name){
@@ -193,7 +193,7 @@ function renderPortfolio(items){
 }
 (async()=>{
   try{
-    const result=await portfolioStorage.listFiles("artworkimages",[]);
+    const result=await portfolioStorage.listFiles("artworkimages",[Query.limit(100)]);
     const items=(result.files||[]).map(file=>({file,meta:portfolioMeta(file.name)})).filter(item=>item.meta);
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     renderPortfolio(items);
