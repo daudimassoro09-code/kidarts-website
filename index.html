@@ -172,7 +172,7 @@ orderForm.addEventListener("submit", async function(event) {
       throw new Error(result.message || "We could not send your request.");
     }
 
-    formMessage.textContent = result.message + (result.trackingUrl ? " Your private tracking link: " + result.trackingUrl : "");
+    formMessage.textContent = result.message || "Your artwork request has been received.";
     if(result.trackingUrl){const link=document.createElement("a");link.href=result.trackingUrl;link.textContent="Open your private order tracking page";link.target="_blank";link.rel="noopener";link.style.display="block";link.style.marginTop="10px";link.style.color="#e0b36d";formMessage.appendChild(link);}
     orderForm.reset();
   } catch (error) {
