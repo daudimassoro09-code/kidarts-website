@@ -190,7 +190,33 @@ orderForm.addEventListener("submit", async function(event) {
     }
 
     formMessage.textContent = result.message || "Your artwork request has been received.";
-    if(result.trackingUrl){const link=document.createElement("a");link.href=result.trackingUrl;link.textContent="Open your private order tracking page";link.target="_blank";link.rel="noopener";link.style.display="block";link.style.marginTop="10px";link.style.color="#e0b36d";formMessage.appendChild(link);}
+    if(result.trackingToken && result.trackingUrl){
+      const tokenBox=document.createElement("div");
+      tokenBox.style.cssText="margin-top:16px;padding:16px;background:#101114;border:1px solid #66502f;border-radius:8px";
+      const title=document.createElement("strong");
+      title.textContent="Your private tracking token";
+      title.style.cssText="display:block;color:#e0b36d;margin-bottom:8px";
+      const tokenValue=document.createElement("code");
+      tokenValue.textContent=result.trackingToken;
+      tokenValue.style.cssText="display:block;overflow-wrap:anywhere;color:#fff;font-size:13px;line-height:1.6;padding:10px;background:#202126;border-radius:4px";
+      const copyButton=document.createElement("button");
+      copyButton.type="button";
+      copyButton.textContent="Copy Tracking Token";
+      copyButton.style.cssText="width:100%;margin-top:10px";
+      copyButton.addEventListener("click",async()=>{
+        try{await navigator.clipboard.writeText(result.trackingToken);copyButton.textContent="Token Copied!";}
+        catch{copyButton.textContent="Copy unavailable — select and copy the token above.";}
+      });
+      const trackLink=document.createElement("a");
+      trackLink.href=result.trackingUrl;
+      trackLink.textContent="Track My Package";
+      trackLink.style.cssText="display:block;text-align:center;margin-top:14px;color:#e0b36d;font-weight:bold";
+      const reminder=document.createElement("p");
+      reminder.className="note";
+      reminder.textContent="Save this token somewhere safe. You will need it to check your order progress later. Do not share it with anyone you don't trust.";
+      tokenBox.append(title,tokenValue,copyButton,trackLink,reminder);
+      formMessage.appendChild(tokenBox);
+    }
     orderForm.reset();
   } catch (error) {
     formMessage.textContent = error.message || "Connection problem. Please try again.";
