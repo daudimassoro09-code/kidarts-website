@@ -1,206 +1,51 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KIDARTS | Admin</title>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIDARTS | Admin</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif}
-header{padding:20px 6%;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
-.logo{font-weight:900;letter-spacing:3px;color:#d8a65c;font-size:23px}
-main{max-width:1050px;margin:35px auto;padding:0 18px}h1,h2{color:#e0b36d}
-.panel,.order{background:#1d1e21;border:1px solid #333;border-radius:9px;padding:22px;margin-bottom:18px}
-input,select{width:100%;padding:12px;margin:8px 0 15px;background:#101114;color:white;border:1px solid #555;border-radius:5px}
-button{padding:12px 17px;border:0;border-radius:5px;background:#d8a65c;color:#111;font-weight:bold;cursor:pointer}
-button.secondary{background:#333;color:white}button:disabled{opacity:.5}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.muted{color:#aaa;font-size:13px;line-height:1.6}.status{color:#e0b36d;font-weight:bold}
-.order h3{margin-top:0;color:#e0b36d}.order p{line-height:1.5;overflow-wrap:anywhere}
-.order-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#message{min-height:22px;color:#e0b36d}.hidden{display:none}
-@media(max-width:550px){.order-controls{grid-template-columns:1fr}header{padding:16px}}
-</style>
-</head>
-<body>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif}header{padding:20px 6%;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}.logo{font-weight:900;letter-spacing:3px;color:#d8a65c;font-size:23px}main{max-width:1100px;margin:30px auto;padding:0 16px}h1,h2,h3{color:#e0b36d}.panel,.order{background:#1d1e21;border:1px solid #333;border-radius:9px;padding:20px;margin-bottom:16px}input,select,textarea{width:100%;padding:11px;margin:7px 0 12px;background:#101114;color:white;border:1px solid #555;border-radius:5px}textarea{min-height:65px}button{padding:11px 15px;border:0;border-radius:5px;background:#d8a65c;color:#111;font-weight:bold;cursor:pointer}button.secondary{background:#333;color:white}button:disabled{opacity:.5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.muted{color:#aaa;font-size:13px;line-height:1.5}.status{color:#e0b36d;font-weight:bold}.hidden{display:none}.order a{color:#e0b36d;overflow-wrap:anywhere}.bar{height:9px;background:#444;border-radius:9px;overflow:hidden}.bar span{display:block;height:100%;background:#d8a65c}.section-title{margin-top:32px}@media(max-width:560px){header{padding:15px}.panel,.order{padding:15px}}
+</style></head><body>
 <header><div class="logo">KIDARTS ADMIN</div><button id="logout" class="secondary hidden">Sign out</button></header>
 <main>
-<section id="loginPanel" class="panel">
-<h1>Admin sign in</h1>
-<p class="muted">This area is private. Sign in with the admin account created in Appwrite.</p>
-<form id="loginForm">
-<label>Email address</label><input id="email" type="email" autocomplete="username" required>
-<label>Password</label><input id="password" type="password" autocomplete="current-password" required>
-<button id="loginButton" type="submit">Sign in</button>
-</form>
-<p id="message" role="status"></p>
-</section>
-<section id="dashboard" class="hidden">
-<div class="panel">
-<h1>Customer orders</h1>
-<p class="muted">Only mark a payment as Paid after you have personally confirmed that the money arrived.</p>
-<button id="refresh">Refresh orders</button>
-<p id="dashboardMessage" class="muted" role="status"></p>
-</div>
-<div id="orders"></div>
-</section>
-</main>
+<section id="loginPanel" class="panel"><h1>Admin sign in</h1><p class="muted">Private KIDARTS management.</p><form id="loginForm"><label>Email address</label><input id="email" type="email" autocomplete="username" required><label>Password</label><input id="password" type="password" autocomplete="current-password" required><button id="loginButton">Sign in</button></form><p id="message" class="status"></p></section>
+<section id="dashboard" class="hidden"><div class="panel"><h1>Management dashboard</h1><button id="refresh">Refresh orders and donations</button><p id="dashboardMessage" class="muted"></p></div>
+<h2 class="section-title">Customer orders</h2><div id="orders"></div>
+<h2 class="section-title">Support the Creator donations</h2><div id="donations"></div>
+</section></main>
 <script type="module">
-import { Client, Account, Functions } from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
-
-const ENDPOINT = "https://fra.cloud.appwrite.io/v1";
-const PROJECT_ID = "6b339d06002fee283502";
-const FUNCTION_ID = "kidarts-order-handler";
-const client = new Client().setEndpoint(ENDPOINT).setProject(PROJECT_ID);
-const account = new Account(client);
-const functions = new Functions(client);
-
-const loginPanel = document.getElementById("loginPanel");
-const dashboard = document.getElementById("dashboard");
-const loginForm = document.getElementById("loginForm");
-const message = document.getElementById("message");
-const dashboardMessage = document.getElementById("dashboardMessage");
-const ordersEl = document.getElementById("orders");
-const logoutButton = document.getElementById("logout");
-
-function showDashboard(){
-  loginPanel.classList.add("hidden");
-  dashboard.classList.remove("hidden");
-  logoutButton.classList.remove("hidden");
-}
-function showLogin(){
-  dashboard.classList.add("hidden");
-  loginPanel.classList.remove("hidden");
-  logoutButton.classList.add("hidden");
-}
-async function callAdmin(method, body){
-  // Use the authenticated Client SDK so Appwrite attaches the active user's
-  // session and injects x-appwrite-user-jwt into the function execution.
-  const execution = await functions.createExecution(
-    FUNCTION_ID,
-    body ? JSON.stringify(body) : "",
-    false,
-    undefined,
-    method,
-    { "Content-Type": "application/json" }
-  );
-  let data = {};
-  try {
-    data = execution.responseBody ? JSON.parse(execution.responseBody) : {};
-  } catch (e) {
-    throw new Error("The function returned an unreadable response.");
-  }
-  if (execution.responseStatusCode < 200 || execution.responseStatusCode >= 300 || !data.success) {
-    throw new Error(data.message || ("Function request failed (" + execution.responseStatusCode + ")."));
-  }
-  return data;
-}
-function makeText(tag, text, className){
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if(className) el.className = className;
-  return el;
-}
-function renderOrders(rows){
-  ordersEl.replaceChildren();
-  if(!rows.length){
-    ordersEl.append(makeText("div","No orders have been received yet.","panel muted"));
-    return;
-  }
-  rows.forEach(row => {
-    const card = document.createElement("article");
-    card.className = "order";
-    card.append(makeText("h3",row.customerName || "Customer"));
-    card.append(makeText("p","Phone: " + (row.customerPhone || "Not provided")));
-    card.append(makeText("p","Service: " + (row.orderType || "Not specified")));
-    card.append(makeText("p","Size: " + (row.portraitSize || "Not specified")));
-    card.append(makeText("p","Framing: " + (row.framing ? "Yes" : "No") + " · Lamination: " + (row.lamination ? "Yes" : "No")));
-    card.append(makeText("p","Payment method: " + (row.paymentMethod || "Not specified")));
-    card.append(makeText("p","Current price: " + (row.amount ?? 0) + " TZS"));
-    const priceLabel = makeText("label","Set artwork price (TZS)");
-    const price = document.createElement("input");
-    price.type = "number";
-    price.min = "0";
-    price.step = "1";
-    price.inputMode = "numeric";
-    price.value = String(row.amount ?? 0);
-    price.required = true;
-    priceLabel.append(price);
-    card.append(priceLabel);
-    card.append(makeText("p","Current payment: " + (row.paymentStatus || "pending"),"status"));
-    card.append(makeText("p","Current order: " + (row.orderStatus || "new"),"status"));
-    const controls = document.createElement("div");
-    controls.className = "order-controls";
-    const payment = document.createElement("select");
-    [["pending","Payment pending"],["paid","Paid (confirmed)"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;payment.append(o);});
-    payment.value = row.paymentStatus || "pending";
-    const status = document.createElement("select");
-    [["new","New"],["in progress","In progress"],["completed","Completed"],["cancelled","Cancelled"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;status.append(o);});
-    status.value = row.orderStatus || "new";
-    const save = document.createElement("button");
-    save.textContent = "Save changes";
-    save.addEventListener("click", async()=>{
-      save.disabled = true;
-      dashboardMessage.textContent = "Updating order...";
-      try{
-        const amount = Number(price.value);
-        if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000000) {
-          throw new Error("Enter a valid price in TZS.");
-        }
-        await callAdmin("PATCH",{rowId:row.$id,paymentStatus:payment.value,orderStatus:status.value,amount});
-        dashboardMessage.textContent = "Order updated.";
-        await loadOrders();
-      }catch(e){dashboardMessage.textContent = e.message;}
-      finally{save.disabled=false;}
-    });
-    controls.append(payment,status,save);
-    card.append(controls);
-    ordersEl.append(card);
-  });
-}
-async function loadOrders(){
-  dashboardMessage.textContent = "Loading orders...";
-  try{
-    const data = await callAdmin("GET");
-    renderOrders(data.rows || []);
-    dashboardMessage.textContent = (data.rows || []).length + " order(s) loaded.";
-  }catch(e){dashboardMessage.textContent = e.message;}
-}
-loginForm.addEventListener("submit",async event=>{
-  event.preventDefault();
-  const button = document.getElementById("loginButton");
-  button.disabled = true;
-  message.textContent = "Signing in...";
-  try{
-    const emailValue = document.getElementById("email").value.trim();
-    const passwordValue = document.getElementById("password").value;
-    if (!emailValue || !passwordValue) throw new Error("Enter both your email and password.");
-    // Reuse an existing session instead of trying to create a second one.
-    try {
-      await account.get();
-    } catch (sessionError) {
-      // No active session: create one using the Appwrite SDK v17 object format.
-      await account.createEmailPasswordSession({
-        email: emailValue,
-        password: passwordValue
-      });
-      await account.get();
-    }
-    showDashboard();
-    await loadOrders();
-  }catch(e){message.textContent = e.message || "Sign in failed.";}
-  finally{button.disabled=false;}
-});
-document.getElementById("refresh").addEventListener("click",loadOrders);
-logoutButton.addEventListener("click",async()=>{
-  try{await account.deleteSession({sessionId:"current"});}catch(e){}
-  ordersEl.replaceChildren();
-  showLogin();
-});
-try{
-  await account.get();
-  showDashboard();
-  await loadOrders();
-}catch(e){showLogin();}
-</script>
-</body>
-</html>
+import {Client,Account,Functions} from "https://cdn.jsdelivr.net/npm/appwrite@17.0.0/+esm";
+const client=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b339d06002fee283502");
+const account=new Account(client),functions=new Functions(client),FUNCTION_ID="kidarts-order-handler";
+const $=id=>document.getElementById(id),loginPanel=$("loginPanel"),dashboard=$("dashboard");
+function text(tag,value,cls){const el=document.createElement(tag);el.textContent=value??"";if(cls)el.className=cls;return el}
+async function call(method,body){const ex=await functions.createExecution(FUNCTION_ID,body?JSON.stringify(body):"",false,undefined,method,{"Content-Type":"application/json"});let data={};try{data=ex.responseBody?JSON.parse(ex.responseBody):{}}catch{}if(ex.responseStatusCode<200||ex.responseStatusCode>=300||!data.success)throw new Error(data.message||"Request failed.");return data}
+function showDash(){loginPanel.classList.add("hidden");dashboard.classList.remove("hidden");$("logout").classList.remove("hidden")}
+function showLogin(){dashboard.classList.add("hidden");loginPanel.classList.remove("hidden");$("logout").classList.add("hidden")}
+function field(parent,label,value,type="text",opts={}){const wrap=document.createElement("label");wrap.textContent=label;const el=type==="select"?document.createElement("select"):type==="textarea"?document.createElement("textarea"):document.createElement("input");if(type!=="select"&&type!=="textarea")el.type=type; if(type==="select")opts.options.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;el.append(o)});el.value=value??"";wrap.append(el);parent.append(wrap);return el}
+function renderOrders(rows){$("orders").replaceChildren();if(!rows.length){$("orders").append(text("p","No customer orders yet.","muted"));return}
+rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",r.customerName||"Customer"));card.append(text("p","Phone: "+(r.customerPhone||"—")+" | Service: "+(r.orderType||"—")));card.append(text("p","Payment: "+(r.paymentStatus||"pending")+" | Quote: "+(r.quoteStatus||"pending")+" | Artwork: "+(r.artworkStatus||"not_started"),"status"));
+const grid=document.createElement("div");grid.className="grid";
+const art=field(grid,"Artwork price (TZS)",r.artworkPrice??r.amount??0,"number");
+const method=field(grid,"Delivery method",r.deliveryMethod||"bus_station","select",{options:[["bus_station","Bus station / depot"],["headquarters_pickup","KIDARTS headquarters pickup"]]});
+const delivery=field(grid,"Delivery price (TZS)",r.deliveryPrice??0,"number");
+const quote=field(grid,"Quotation status",r.quoteStatus||"pending","select",{options:[["pending","Pending"],["accepted","Accepted"],["negotiating","Negotiating"],["declined","Declined"]]});
+const progress=field(grid,"Artwork completion (%)",r.progressPercent??0,"number");
+progress.min="0";progress.max="100";progress.step="1";
+const artworkStatus=field(grid,"Artwork stage",r.artworkStatus||"not_started","select",{options:[["not_started","Not started"],["in_progress","In progress"],["finishing","Finishing"],["completed","Completed"],["ready_to_ship","Ready to ship"]]});
+const message=field(grid,"Progress message",r.progressMessage||"","textarea");
+const pPhoto=field(grid,"Progress photo URL",r.progressPhotoUrl||"");
+const finished=field(grid,"Finished artwork photo URL",r.finishedArtworkPhotoUrl||"");
+const packaged=field(grid,"Packaged artwork photo URL",r.packagedArtworkPhotoUrl||"");
+const payment=field(grid,"Payment status",r.paymentStatus||"pending","select",{options:[["pending","Payment pending"],["paid","Paid — verified"]]});
+const paymentRef=field(grid,"Payment reference",r.paymentReference||"");
+const deliveryStatus=field(grid,"Delivery status",r.deliveryStatus||"not_shipped","select",{options:[["not_shipped","Not shipped"],["ready_for_collection","Ready for collection"],["shipped","Shipped"],["delivered","Delivered"]]});
+const bus=field(grid,"Bus company",r.busCompany||"");
+const parcel=field(grid,"Parcel reference",r.parcelReference||"");
+card.append(grid);
+card.append(text("p","Total currently recorded: "+(r.amount??0)+" TZS","status"));
+if(r.trackingToken){const link=document.createElement("a");link.href="https://kidarts-website.vercel.app/track.html?token="+encodeURIComponent(r.trackingToken);link.target="_blank";link.textContent="Open customer's private tracking page";card.append(link)}
+const save=document.createElement("button");save.textContent="Save order updates";save.addEventListener("click",async()=>{save.disabled=true;$("dashboardMessage").textContent="Saving order...";try{await call("PATCH",{rowId:r.$id,artworkPrice:Number(art.value),deliveryPrice:Number(delivery.value),deliveryMethod:method.value,quoteStatus:quote.value,progressPercent:Number(progress.value),artworkStatus:artworkStatus.value,progressMessage:message.value,progressPhotoUrl:pPhoto.value,finishedArtworkPhotoUrl:finished.value,packagedArtworkPhotoUrl:packaged.value,paymentStatus:payment.value,paymentReference:paymentRef.value,deliveryStatus:deliveryStatus.value,busCompany:bus.value,parcelReference:parcel.value});$("dashboardMessage").textContent="Order updated successfully.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("orders").append(card)})}
+function renderDonations(rows){$("donations").replaceChildren();if(!rows.length){$("donations").append(text("p","No donation records yet.","muted"));return}rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",(r.donorName||"Anonymous supporter")+" — "+r.amount+" TZS"));card.append(text("p","Phone: "+(r.donorPhone||"Not provided")+" | Method: "+(r.paymentMethod||"—")));card.append(text("p","Message: "+(r.donorMessage||"—")));card.append(text("p","Status: "+(r.paymentStatus||"pending"),"status"));const ref=field(card,"Transaction reference",r.paymentReference||"");const status=field(card,"Donation status",r.paymentStatus||"pending","select",{options:[["pending","Pending"],["received","Received — verified"],["rejected","Rejected"]]});const save=document.createElement("button");save.textContent="Save donation";save.addEventListener("click",async()=>{save.disabled=true;try{await call("PATCH",{recordType:"donation",rowId:r.$id,paymentStatus:status.value,paymentReference:ref.value});$("dashboardMessage").textContent="Donation updated.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("donations").append(card)})}
+async function load(){$("dashboardMessage").textContent="Loading...";try{const d=await call("GET");renderOrders(d.rows||[]);renderDonations(d.donations||[]);$("dashboardMessage").textContent=(d.rows||[]).length+" order(s), "+(d.donations||[]).length+" donation(s)."}catch(e){$("dashboardMessage").textContent=e.message}}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;$("message").textContent="Signing in...";try{try{await account.get()}catch{await account.createEmailPasswordSession({email:$("email").value.trim(),password:$("password").value});await account.get()}showDash();await load()}catch(err){$("message").textContent=err.message||"Sign in failed."}finally{$("loginButton").disabled=false}});
+$("refresh").addEventListener("click",load);$("logout").addEventListener("click",async()=>{try{await account.deleteSession({sessionId:"current"})}catch{}showLogin()});
+try{await account.get();showDash();await load()}catch{showLogin()}
+</script></body></html>
