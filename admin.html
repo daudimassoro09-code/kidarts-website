@@ -93,9 +93,9 @@ $("portfolioForm").addEventListener("submit",async event=>{
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
     const safeName=portfolioFileName(category,title,description,file.name);
-    let uploadFile;
-    try{uploadFile=new File([file],safeName,{type:file.type,lastModified:file.lastModified})}
-    catch{uploadFile=file}
+    // Rebuild a native browser File from the selected bytes for consistent Appwrite SDK upload handling on mobile browsers.
+    const fileBytes=await file.arrayBuffer();
+    const uploadFile=new File([fileBytes],safeName,{type:file.type||"application/octet-stream",lastModified:file.lastModified||Date.now()});
     await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
