@@ -70,25 +70,8 @@ async function loadPortfolio(){
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     items.forEach(({file,meta})=>{
       const card=document.createElement("article");card.className="order";
-      card.append(text("h3",meta.title));
-      card.append(text("p",meta.category+" · "+(file.mimeType||"media"),"muted"));
-      if(meta.description)card.append(text("p",meta.description));
-      const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
-      target.append(card);
-    });
-  }catch(error){target.append(text("p","Could not load portfolio: "+(error.message||"Check bucket read permission."),"muted"))}
-}
-async function loadPortfolio(){
-  const target=$("portfolioItems");target.replaceChildren();
-  try{
-    const result=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
-    const items=(result.files||[]).map(file=>({file,meta:decodePortfolioFile(file)})).filter(item=>item.meta);
-    if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
-    items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
-    items.forEach(({file,meta})=>{
-      const card=document.createElement("article");card.className="order";
-      card.append(text("h3",meta.title));
-      card.append(text("p",meta.category+" · "+(file.mimeType||"media"),"muted"));
+      card.append(text("h3",meta.title||"Untitled artwork"));
+      card.append(text("p",(meta.category||"Portfolio")+" · "+(file.mimeType||"media"),"muted"));
       if(meta.description)card.append(text("p",meta.description));
       const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
       target.append(card);
@@ -158,7 +141,7 @@ if(r.trackingToken){const trackingUrl="https://kidarts-website.vercel.app/track.
 const save=document.createElement("button");save.textContent="Save order updates";save.addEventListener("click",async()=>{save.disabled=true;$("dashboardMessage").textContent="Saving order...";try{await call("PATCH",{rowId:r.$id,artworkPrice:Number(art.value),deliveryPrice:Number(delivery.value),deliveryMethod:method.value,quoteStatus:quote.value,progressPercent:Number(progress.value),artworkStatus:artworkStatus.value,progressMessage:message.value,progressPhotoUrl:pPhoto.value,finishedArtworkPhotoUrl:finished.value,packagedArtworkPhotoUrl:packaged.value,paymentStatus:payment.value,paymentReference:paymentRef.value,deliveryStatus:deliveryStatus.value,busCompany:bus.value,parcelReference:parcel.value});$("dashboardMessage").textContent="Order updated successfully.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("orders").append(card)})}
 function renderDonations(rows){$("donations").replaceChildren();if(!rows.length){$("donations").append(text("p","No donation records yet.","muted"));return}rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",(r.donorName||"Anonymous supporter")+" — "+r.amount+" TZS"));card.append(text("p","Phone: "+(r.donorPhone||"Not provided")+" | Method: "+(r.paymentMethod||"—")));card.append(text("p","Message: "+(r.donorMessage||"—")));card.append(text("p","Status: "+(r.paymentStatus||"pending"),"status"));const ref=field(card,"Transaction reference",r.paymentReference||"");const status=field(card,"Donation status",r.paymentStatus||"pending","select",{options:[["pending","Pending"],["received","Received — verified"],["rejected","Rejected"]]});const save=document.createElement("button");save.textContent="Save donation";save.addEventListener("click",async()=>{save.disabled=true;try{await call("PATCH",{recordType:"donation",rowId:r.$id,paymentStatus:status.value,paymentReference:ref.value});$("dashboardMessage").textContent="Donation updated.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("donations").append(card)})}
 async function load(){$("dashboardMessage").textContent="Loading...";try{const d=await call("GET");renderOrders(d.rows||[]);renderDonations(d.donations||[]);await loadPortfolio();$("dashboardMessage").textContent=(d.rows||[]).length+" order(s), "+(d.donations||[]).length+" donation(s)."}catch(e){$("dashboardMessage").textContent=e.message}}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;$("message").textContent="Signing in...";try{try{await account.get()}catch{await account.createEmailPasswordSession($("email").value.trim(),$("password").value);await account.get()}showDash();await load()}catch(err){$("message").textContent=err.message||"Sign in failed."}finally{$("loginButton").disabled=false}});
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();const button=$("loginButton"),message=$("message");button.disabled=true;message.textContent="Signing in...";try{try{await account.get()}catch(sessionError){await account.createEmailPasswordSession($("email").value.trim(),$("password").value);await account.get()}showDash();$("dashboardMessage").textContent="Signed in. Loading your dashboard...";await load()}catch(err){showLogin();message.textContent=err?.message||"Sign in failed. Please try again."}finally{button.disabled=false}});
 $("refresh").addEventListener("click",load);$("logout").addEventListener("click",async()=>{try{await account.deleteSession({sessionId:"current"})}catch{}showLogin()});
 try{await account.get();showDash();await load()}catch{showLogin()}
 </script></body></html>
