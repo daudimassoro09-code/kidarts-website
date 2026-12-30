@@ -39,6 +39,7 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <a href="#gallery">Gallery</a>
 <a href="#services">Services</a>
 <a href="#order">Order</a>
+<a href="/track.html">Track Order</a>
 <a href="#support">Support</a>
 <a href="https://wa.me/255719833640" target="_blank" rel="noopener">WhatsApp</a>
 </nav>
@@ -49,6 +50,7 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <h1>Art That Tells Your Story.</h1>
 <p>Realistic pencil portraits, photography and creative graphic design.</p>
 <a class="btn" href="#gallery">Explore Our Work</a>
+<a class="btn" href="/track.html" style="margin-left:8px;background:transparent;color:#e0b36d;border:1px solid #d8a65c">Already Ordered? Track My Artwork</a>
 </div>
 
 <section id="gallery">
@@ -68,6 +70,18 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <div class="card"><h3>Framing & Lamination</h3><p>Choose a frame or lamination to finish your portrait.</p></div>
 <div class="card"><h3>Custom Design</h3><p>Tell us what design you need and we'll discuss your idea.</p></div>
 </div>
+</section>
+
+
+<section id="track-order">
+<h2>Already Ordered? Track Your Artwork</h2>
+<p class="intro">Enter the private tracking token you received after placing your order to see your artwork progress, quotation and delivery updates.</p>
+<form id="trackingLookupForm">
+<label for="trackingToken">Your private tracking token</label>
+<input id="trackingToken" name="token" required autocomplete="off" spellcheck="false" placeholder="Paste your tracking token here">
+<button type="submit">Check My Order Progress</button>
+<p class="note">Your token is private. Keep it safe and don't share it with anyone you don't trust. If you cannot find it, contact KIDARTS through WhatsApp.</p>
+</form>
 </section>
 
 <section id="order">
@@ -140,6 +154,8 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 </footer>
 
 <script>
+document.getElementById("trackingLookupForm").addEventListener("submit",function(event){event.preventDefault();const token=document.getElementById("trackingToken").value.trim();if(token)location.href="/track.html?token="+encodeURIComponent(token)});
+
 const orderForm = document.getElementById("orderForm");
 const formMessage = document.getElementById("formMessage");
 const submitOrderButton = document.getElementById("submitOrderButton");
