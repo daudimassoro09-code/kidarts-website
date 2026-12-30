@@ -119,16 +119,21 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // path already proven by the working progress-photo uploader.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
     uploadStage="uploading the image to Appwrite Storage";
-    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
-    // Save the collection/title as a small metadata record through the existing admin function.
-    try{
-      uploadStage="saving the portfolio title and collection";
-      await call("POST",{type:"portfolioStatus",fileId:uploaded.$id,category,title,description,published:true});
-    }catch(metadataError){
-      $("portfolioMessage").textContent="Your file uploaded, but its portfolio details could not be saved: "+(metadataError.message||String(metadataError))+". Please do not upload it again yet; tell me this message.";
-      await loadPortfolio();
-      return;
+    // Reuse an earlier upload with the same filename and size if metadata saving previously failed.
+    uploadStage="checking for an earlier uploaded copy";
+    const existingFiles=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
+    const uploaded=existingFiles.files.find(item=>item.name===file.name&&item.sizeOriginal===file.size&&!item.name.startsWith("kidarts-portfolio-"));
+    let artworkFile=uploaded;
+    if(!artworkFile){
+      uploadStage="uploading the image to Appwrite Storage";
+      artworkFile=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
     }
+    // Save metadata directly from the signed-in admin browser. This uses the same
+    // Storage permissions as the successful artwork upload and avoids function-key scope issues.
+    uploadStage="saving the portfolio title and collection";
+    const metadata={kind:"kidarts-portfolio",fileId:artworkFile.$id,category,title,description,published:true,createdAt:new Date().toISOString()};
+    const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+artworkFile.$id+"-"+ID.unique()+".json",{type:"application/json"});
+    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),metadataFile,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
