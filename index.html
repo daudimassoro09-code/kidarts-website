@@ -192,7 +192,7 @@ function renderPortfolio(items){
   try{
     const result=await portfolioStorage.listFiles("artworkimages",[Query.limit(100)]);
     const files=result.files||[];
-    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".json"));
+    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".png"));
     const metadata=[];
     for(const metaFile of metadataFiles){
       try{const response=await fetch(portfolioStorage.getFileView("artworkimages",metaFile.$id).toString());if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}}catch(_){}
