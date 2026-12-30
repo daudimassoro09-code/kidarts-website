@@ -106,14 +106,20 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Use the same upload pattern as the working Progress Photo uploader: Appwrite-generated ID
     // and the original phone-selected File object. Keep the selected category/title in a small
     // companion metadata file so no file update permission or file renaming is required.
-    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+    $("portfolioMessage").textContent="Uploading artwork file...";
+    let uploaded;
+    try{
+      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
+    }catch(uploadError){
+      throw new Error("Artwork upload request failed: "+(uploadError?.message||String(uploadError))+(uploadError?.type?" ("+uploadError.type+")":""));
+    }
+    $("portfolioMessage").textContent="Artwork uploaded. Saving its portfolio details...";
     const metadata={kind:"kidarts-portfolio",fileId:uploaded.$id,category,title,description,createdAt:new Date().toISOString()};
     const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+uploaded.$id+".json",{type:"application/json"});
     try{
       await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),metadataFile,[Permission.read(Role.any())]);
     }catch(metadataError){
-      await storage.deleteFile(ARTWORK_BUCKET_ID,uploaded.$id).catch(()=>{});
-      throw metadataError;
+      throw new Error("Artwork uploaded, but saving portfolio details failed: "+(metadataError?.message||String(metadataError))+(metadataError?.type?" ("+metadataError.type+")":"")+". The image is safely stored; please do not upload it again yet.");
     }
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
