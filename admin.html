@@ -99,18 +99,19 @@ $("portfolioForm").addEventListener("submit",async event=>{
   let uploadStage="checking connection";
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
-    // Upload the original phone-selected File directly, using the same Appwrite SDK
-    // path already proven by the working progress-photo uploader.
+    // Upload the untouched phone-selected File first. This matches the
+    // progress-photo upload path already working elsewhere in this dashboard.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
-    uploadStage="uploading the image to Appwrite Storage";
-    // Store the portfolio details in the artwork filename. This avoids a second
-    // metadata upload and works with buckets that allow images but reject JSON.
-    uploadStage="preparing the portfolio filename";
+    uploadStage="uploading the original artwork file to Appwrite Storage";
+    const currentUser=await account.get();
+    const filePermissions=[Permission.read(Role.any()),Permission.update(Role.user(currentUser.$id))];
+    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,filePermissions);
+    // Rename the stored file after upload, rather than wrapping the Android
+    // file in a new File/Blob before the network request.
+    uploadStage="saving the portfolio title and collection";
     const ext=(file.name.match(/\\.[^.]+$/)||[".jpg"])[0];
     const safeName="kidarts-portfolio__"+category+"__"+encodeURIComponent(title).slice(0,55)+"__"+encodeURIComponent(description).slice(0,70)+"__"+ID.unique()+ext;
-    const taggedFile=new File([file],safeName,{type:file.type});
-    uploadStage="uploading the artwork and its portfolio details";
-    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),taggedFile,[Permission.read(Role.any())]);
+    await storage.updateFile(ARTWORK_BUCKET_ID,uploaded.$id,safeName,filePermissions);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
