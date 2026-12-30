@@ -51,17 +51,32 @@ portfolioPicker.addEventListener("change",()=>{
   else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
-function portfolioFileId(category,title){
-  const codes={pencil:"p",photography:"f",design:"d",videos:"v"};
-  const slug=String(title||"artwork").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase().slice(0,8)||"artwork";
-  // Keep custom Appwrite file IDs short and within its 36-character limit.
-  return "ka-"+codes[category]+"-"+slug+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,6);
-}
-function decodePortfolioFile(file){
-  const match=/^ka-([pfdv])-([a-z0-9-]+)-[a-z0-9]+-[a-z0-9]{4}$/i.exec(file.$id||"");
-  if(!match)return null;
-  const categories={p:"pencil",f:"photography",d:"design",v:"videos"};
-  return {category:categories[match[1].toLowerCase()],title:match[2].replace(/-/g," ").replace(/\b\w/g,ch=>ch.toUpperCase()),description:""};
+async function loadPortfolio(){
+  const target=$("portfolioItems");target.replaceChildren();
+  try{
+    const result=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
+    const files=result.files||[];
+    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".json"));
+    const metadata=[];
+    for(const metaFile of metadataFiles){
+      try{
+        const response=await fetch(storage.getFileView(ARTWORK_BUCKET_ID,metaFile.$id).toString());
+        if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}
+      }catch(_){}
+    }
+    const byId=new Map(files.map(file=>[file.$id,file]));
+    const items=metadata.map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
+    if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
+    items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
+    items.forEach(({file,meta})=>{
+      const card=document.createElement("article");card.className="order";
+      card.append(text("h3",meta.title));
+      card.append(text("p",meta.category+" · "+(file.mimeType||"media"),"muted"));
+      if(meta.description)card.append(text("p",meta.description));
+      const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
+      target.append(card);
+    });
+  }catch(error){target.append(text("p","Could not load portfolio: "+(error.message||"Check bucket read permission."),"muted"))}
 }
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
