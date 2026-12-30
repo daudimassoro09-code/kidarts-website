@@ -70,37 +70,21 @@ async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
     const result=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
-    const files=result.files||[];
-    const metadataFiles=files.filter(file=>(file.name||"").startsWith("kidarts-portfolio-")&&(file.name||"").endsWith(".png"));
-    const metadata=[];
-    for(const metaFile of metadataFiles){
-      try{
-        const response=await fetch(storage.getFileView(ARTWORK_BUCKET_ID,metaFile.$id).toString());
-        if(response.ok){const data=await response.json();if(data.kind==="kidarts-portfolio")metadata.push(data)}
-      }catch(_){}
-    }
-    const byId=new Map(files.map(file=>[file.$id,file]));
-    const latest=new Map();
-    metadata.forEach(meta=>{const prev=latest.get(meta.fileId);if(!prev||String(meta.createdAt||"")>String(prev.createdAt||""))latest.set(meta.fileId,meta)});
-    const items=[...latest.values()].map(meta=>({file:byId.get(meta.fileId),meta})).filter(item=>item.file);
+    const items=(result.files||[]).filter(file=>(file.name||"").startsWith("kidarts-portfolio__")).map(file=>{
+      const parts=file.name.split("__");
+      let title="",description="";
+      try{title=decodeURIComponent(parts[2]||"");description=decodeURIComponent(parts[3]||"")}catch{}
+      return {file,meta:{category:parts[1]||"pencil",title,description,published:true,fileId:file.$id}};
+    });
     if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     items.forEach(({file,meta})=>{
       const card=document.createElement("article");card.className="order";
       card.append(text("h3",meta.title||"Untitled artwork"));
-      const published=meta.published!==false;
-      card.append(text("p",(meta.category||"Portfolio")+" · "+(file.mimeType||"media")+" · "+(published?"Published":"Unpublished"),"muted"));
+      card.append(text("p",(meta.category||"Portfolio")+" · "+(file.mimeType||"media")+" · Published","muted"));
       if(meta.description)card.append(text("p",meta.description));
       const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
-      const toggle=document.createElement("button");toggle.type="button";toggle.textContent=published?"Unpublish":"Publish";
-      toggle.addEventListener("click",async()=>{
-        toggle.disabled=true;
-        try{
-          await call("POST",{type:"portfolioStatus",fileId:meta.fileId,category:meta.category,title:meta.title||"",description:meta.description||"",published:!published});
-          await loadPortfolio();
-        }catch(error){$("portfolioMessage").textContent="Could not change publication status: "+(error.message||String(error));toggle.disabled=false}
-      });
-      card.append(toggle);target.append(card);
+      target.append(card);
     });
   }catch(error){target.append(text("p","Could not load portfolio: "+(error.message||"Check bucket read permission."),"muted"))}
 }
@@ -119,21 +103,14 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // path already proven by the working progress-photo uploader.
     $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
     uploadStage="uploading the image to Appwrite Storage";
-    // Reuse an earlier upload with the same filename and size if metadata saving previously failed.
-    uploadStage="checking for an earlier uploaded copy";
-    const existingFiles=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
-    const uploaded=existingFiles.files.find(item=>item.name===file.name&&item.sizeOriginal===file.size&&!item.name.startsWith("kidarts-portfolio-"));
-    let artworkFile=uploaded;
-    if(!artworkFile){
-      uploadStage="uploading the image to Appwrite Storage";
-      artworkFile=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
-    }
-    // Save metadata directly from the signed-in admin browser. This uses the same
-    // Storage permissions as the successful artwork upload and avoids function-key scope issues.
-    uploadStage="saving the portfolio title and collection";
-    const metadata={kind:"kidarts-portfolio",fileId:artworkFile.$id,category,title,description,published:true,createdAt:new Date().toISOString()};
-    const metadataFile=new File([JSON.stringify(metadata)],"kidarts-portfolio-"+artworkFile.$id+"-"+ID.unique()+".png",{type:"image/png"});
-    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),metadataFile,[Permission.read(Role.any())]);
+    // Store the portfolio details in the artwork filename. This avoids a second
+    // metadata upload and works with buckets that allow images but reject JSON.
+    uploadStage="preparing the portfolio filename";
+    const ext=(file.name.match(/\\.[^.]+$/)||[".jpg"])[0];
+    const safeName="kidarts-portfolio__"+category+"__"+encodeURIComponent(title).slice(0,55)+"__"+encodeURIComponent(description).slice(0,70)+"__"+ID.unique()+ext;
+    const taggedFile=new File([file],safeName,{type:file.type});
+    uploadStage="uploading the artwork and its portfolio details";
+    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),taggedFile,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
