@@ -194,7 +194,13 @@ export default async ({ req, res, log }) => {
         return jsonResponse(res, { success: true, row: updated, message: "Donation updated." });
       }
 
+      const existing = await tablesDB.getRow({ databaseId, tableId: ordersTableId, rowId });
       const data = {};
+      if (body.amount !== undefined && body.artworkPrice === undefined && body.deliveryPrice === undefined) {
+        const legacyAmount = validMoney(body.amount);
+        if (legacyAmount === null) return jsonResponse(res, { success: false, message: "Enter a valid price in TZS." }, 400);
+        data.amount = legacyAmount;
+      }
       if (body.artworkPrice !== undefined) {
         const price = validMoney(body.artworkPrice);
         if (price === null) return jsonResponse(res, { success: false, message: "Enter a valid artwork price." }, 400);
@@ -211,7 +217,9 @@ export default async ({ req, res, log }) => {
         if (body.deliveryMethod === "headquarters_pickup") data.deliveryPrice = 0;
       }
       if (body.artworkPrice !== undefined || body.deliveryPrice !== undefined || body.deliveryMethod !== undefined) {
-        data.amount = (data.artworkPrice ?? 0) + (data.deliveryPrice ?? 0);
+        const artworkTotal = data.artworkPrice ?? Number(existing.artworkPrice || 0);
+        const deliveryTotal = data.deliveryPrice ?? Number(existing.deliveryPrice || 0);
+        data.amount = artworkTotal + deliveryTotal;
       }
       if (body.quoteStatus !== undefined) {
         if (!allowedQuoteStatuses.includes(body.quoteStatus)) return jsonResponse(res, { success: false, message: "Invalid quotation status." }, 400);
@@ -249,7 +257,8 @@ export default async ({ req, res, log }) => {
       }
       if (body.deliveryStatus !== undefined) {
         if (!allowedDeliveryStatuses.includes(body.deliveryStatus)) return jsonResponse(res, { success: false, message: "Invalid delivery status." }, 400);
-        if (["ready_for_collection", "shipped", "delivered"].includes(body.deliveryStatus) && body.paymentStatus !== "paid") {
+        const effectivePaymentStatus = body.paymentStatus ?? existing.paymentStatus;
+        if (["ready_for_collection", "shipped", "delivered"].includes(body.deliveryStatus) && effectivePaymentStatus !== "paid") {
           return jsonResponse(res, { success: false, message: "Confirm payment before updating delivery." }, 400);
         }
         data.deliveryStatus = body.deliveryStatus;
