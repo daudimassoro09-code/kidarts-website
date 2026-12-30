@@ -66,10 +66,6 @@ portfolioPicker.addEventListener("change",()=>{
   else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
-async function preparePortfolioUpload(file){
-  // Keep the original file format; Appwrite bucket may reject converted WebP files.
-  return file;
-}
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
@@ -110,12 +106,12 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Use the same upload pattern as the working Progress Photo uploader: Appwrite-generated ID
     // and the original phone-selected File object. Keep the selected category/title in a small
     // companion metadata file so no file update permission or file renaming is required.
-    $("portfolioMessage").textContent="Preparing your file for a reliable upload...";
-    const uploadFile=await preparePortfolioUpload(file);
-    $("portfolioMessage").textContent="Uploading artwork file ("+(uploadFile.size/1024/1024).toFixed(2)+" MB)...";
+    $("portfolioMessage").textContent="Uploading artwork file ("+(file.size/1024/1024).toFixed(2)+" MB)...";
     let uploaded;
     try{
-      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,[Permission.read(Role.any())]);
+      // Match the working Progress Photo uploader exactly: pass the selected File
+      // directly to Appwrite Storage with a generated ID and public-read permission.
+      uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
     }catch(uploadError){
       throw new Error("Artwork upload request failed: "+(uploadError?.message||String(uploadError))+(uploadError?.type?" ("+uploadError.type+")":""));
     }
