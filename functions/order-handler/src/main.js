@@ -152,6 +152,7 @@ export default async ({ req, res, log }) => {
         success: true,
         message: "Your artwork request has been received.",
         trackingUrl: "https://kidarts-website.vercel.app/track.html?token=" + trackingToken,
+        trackingToken,
         orderId: order.$id
       });
     }
