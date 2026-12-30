@@ -51,25 +51,20 @@ portfolioPicker.addEventListener("change",()=>{
   else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
-function portfolioFileName(category,title,description,originalName){
-  const clean=value=>String(value||"").normalize("NFKD").replace(/[^\w.-]+/g," ").trim();
-  const ext=(String(originalName).split(".").pop()||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8);
-  const encode=value=>btoa(unescape(encodeURIComponent(value))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
-  return "ka~"+category+"~"+encode(clean(title).slice(0,40))+"~"+encode(clean(description).slice(0,70))+"~"+Date.now()+"."+ext;
+function portfolioFileId(category,title){
+  const slug=String(title||"artwork").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase().slice(0,10)||"artwork";
+  return "ka-"+category+"-"+slug+"-"+Date.now().toString(36);
 }
-function decodePortfolioName(name){
-  try{
-    const parts=name.split("~");
-    const decode=value=>decodeURIComponent(escape(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4))));
-    if(parts.length<5||parts[0]!=="ka")return null;
-    return {category:parts[1],title:decode(parts[2]),description:decode(parts[3])};
-  }catch{return null}
+function decodePortfolioFile(file){
+  const match=/^ka-(pencil|photography|design|videos)-([a-z0-9-]+)-[a-z0-9]+$/i.exec(file.$id||"");
+  if(!match)return null;
+  return {category:match[1].toLowerCase(),title:match[2].replace(/-/g," ").replace(/\b\w/g,ch=>ch.toUpperCase()),description:""};
 }
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
   try{
     const result=await storage.listFiles(ARTWORK_BUCKET_ID,[Query.limit(100)]);
-    const items=(result.files||[]).map(file=>({file,meta:decodePortfolioName(file.name)})).filter(item=>item.meta);
+    const items=(result.files||[]).map(file=>({file,meta:decodePortfolioFile(file)})).filter(item=>item.meta);
     if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
     items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
     items.forEach(({file,meta})=>{
@@ -92,11 +87,10 @@ $("portfolioForm").addEventListener("submit",async event=>{
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
-    const safeName=portfolioFileName(category,title,description,file.name);
-    // Upload the untouched picker File first, matching the already-working progress-photo upload.
-    // Set the portfolio metadata filename afterward through Appwrite's metadata update endpoint.
-    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
-    await storage.updateFile(ARTWORK_BUCKET_ID,uploaded.$id,safeName,[Permission.read(Role.any())]);
+    // Store category and a short title in the Appwrite file ID. This avoids a second update request,
+    // which requires extra Appwrite permissions, and uploads the original phone-selected file unchanged.
+    const portfolioId=portfolioFileId(category,title);
+    await storage.createFile(ARTWORK_BUCKET_ID,portfolioId,file,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
