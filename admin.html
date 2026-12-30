@@ -7,6 +7,21 @@
 <main>
 <section id="loginPanel" class="panel"><h1>Admin sign in</h1><p class="muted">Private KIDARTS management.</p><form id="loginForm"><label>Email address</label><input id="email" type="email" autocomplete="username" required><label>Password</label><input id="password" type="password" autocomplete="current-password" required><button id="loginButton">Sign in</button></form><p id="message" class="status"></p></section>
 <section id="dashboard" class="hidden"><div class="panel"><h1>Management dashboard</h1><button id="refresh">Refresh orders and donations</button><p id="dashboardMessage" class="muted"></p></div>
+<h2 class="section-title">Portfolio manager</h2>
+<div class="panel" id="portfolioPanel">
+<h3>Add work to the public KIDARTS portfolio</h3>
+<p class="muted">Choose a collection, add a title and short description, then upload an image or a drawing video from your phone. Published items appear on the customer website.</p>
+<form id="portfolioForm">
+<label>Collection</label><select id="portfolioCategory" required><option value="pencil">Realistic Pencil Drawings</option><option value="photography">Photography</option><option value="design">Graphic Design</option><option value="videos">Drawing Process Videos</option></select>
+<label>Title</label><input id="portfolioTitle" maxlength="40" required placeholder="e.g. Realistic pencil portrait">
+<label>Description (optional)</label><textarea id="portfolioDescription" maxlength="70" placeholder="A short description of this work"></textarea>
+<label>Choose image or video</label><input id="portfolioFile" type="file" accept="image/*,video/*" required>
+<p class="muted">Use photos for the first three collections and videos for Drawing Process Videos. Large videos may be limited by the storage plan.</p>
+<button id="portfolioUploadButton" type="submit">Publish to portfolio</button>
+<p id="portfolioMessage" class="muted" role="status"></p>
+</form>
+<h3>Published portfolio items</h3><div id="portfolioItems"></div>
+</div>
 <h2 class="section-title">Customer orders</h2><div id="orders"></div>
 <h2 class="section-title">Support the Creator donations</h2><div id="donations"></div>
 </section></main>
@@ -22,6 +37,53 @@ function showLogin(){dashboard.classList.add("hidden");loginPanel.classList.remo
 function field(parent,label,value,type="text",opts={}){const wrap=document.createElement("label");wrap.textContent=label;const el=type==="select"?document.createElement("select"):type==="textarea"?document.createElement("textarea"):document.createElement("input");if(type!=="select"&&type!=="textarea")el.type=type; if(type==="select")opts.options.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;el.append(o)});el.value=value??"";wrap.append(el);parent.append(wrap);return el}
 const photoViewer=document.createElement("dialog");photoViewer.className="photo-viewer";const viewerImage=document.createElement("img");viewerImage.alt="Artwork photo preview";const closeViewer=document.createElement("button");closeViewer.type="button";closeViewer.textContent="Close photo";closeViewer.addEventListener("click",()=>photoViewer.close());photoViewer.append(viewerImage,closeViewer);document.body.append(photoViewer);photoViewer.addEventListener("click",e=>{if(e.target===photoViewer)photoViewer.close()});
 function addPhotoUpload(parent,label,target){const wrap=document.createElement("div");wrap.style.margin="0 0 14px";const title=text("label",label+" — upload from phone");title.style.display="block";const preview=document.createElement("img");preview.className="photo-thumb";preview.alt=label+" thumbnail";preview.title="Tap to view larger";preview.src=target.value||"";preview.style.display=target.value?"block":"none";preview.addEventListener("click",()=>{if(preview.src){viewerImage.src=preview.src;photoViewer.showModal()}});target.addEventListener("input",()=>{preview.src=target.value;preview.style.display=target.value?"block":"none"});const picker=document.createElement("input");picker.type="file";picker.accept="image/*";picker.style.marginBottom="5px";const button=document.createElement("button");button.type="button";button.textContent="Upload photo";const status=text("p","","muted");status.style.margin="4px 0 0";button.addEventListener("click",async()=>{const file=picker.files?.[0];if(!file){status.textContent="Choose a photo first.";return}button.disabled=true;status.textContent="Uploading photo...";try{const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);target.value=storage.getFileView(ARTWORK_BUCKET_ID,uploaded.$id).toString();preview.src=target.value;preview.style.display="block";status.textContent="Uploaded. Save the order updates to publish the photo on the tracking page."}catch(error){status.textContent=error.message||"Upload failed. Check the bucket permissions and try again."}finally{button.disabled=false}});wrap.append(title,preview,picker,button,status);parent.append(wrap)}
+function portfolioFileName(category,title,description,originalName){
+  const clean=value=>String(value||"").normalize("NFKD").replace(/[^\w.-]+/g," ").trim();
+  const ext=(String(originalName).split(".").pop()||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8);
+  const encode=value=>btoa(unescape(encodeURIComponent(value))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+  return "ka_"+category+"_"+encode(clean(title).slice(0,40))+"_"+encode(clean(description).slice(0,70))+"_"+Date.now()+"."+ext;
+}
+function decodePortfolioName(name){
+  try{
+    const parts=name.split("_");
+    const decode=value=>decodeURIComponent(escape(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4))));
+    if(parts.length<5||parts[0]!=="ka")return null;
+    return {category:parts[1],title:decode(parts[2]),description:decode(parts[3])};
+  }catch{return null}
+}
+async function loadPortfolio(){
+  const target=$("portfolioItems");target.replaceChildren();
+  try{
+    const result=await storage.listFiles(ARTWORK_BUCKET_ID,[]);
+    const items=(result.files||[]).map(file=>({file,meta:decodePortfolioName(file.name)})).filter(item=>item.meta);
+    if(!items.length){target.append(text("p","No portfolio work uploaded yet.","muted"));return}
+    items.sort((a,b)=>String(b.file.$createdAt).localeCompare(String(a.file.$createdAt)));
+    items.forEach(({file,meta})=>{
+      const card=document.createElement("article");card.className="order";
+      card.append(text("h3",meta.title));
+      card.append(text("p",meta.category+" · "+(file.mimeType||"media"),"muted"));
+      if(meta.description)card.append(text("p",meta.description));
+      const link=text("a","Open uploaded file");link.href=storage.getFileView(ARTWORK_BUCKET_ID,file.$id).toString();link.target="_blank";link.rel="noopener";card.append(link);
+      target.append(card);
+    });
+  }catch(error){target.append(text("p","Could not load portfolio: "+(error.message||"Check bucket read permission."),"muted"))}
+}
+$("portfolioForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const category=$("portfolioCategory").value,title=$("portfolioTitle").value.trim(),description=$("portfolioDescription").value.trim(),file=$("portfolioFile").files?.[0],button=$("portfolioUploadButton");
+  const isVideo=file?.type?.startsWith("video/");
+  if(!file){$("portfolioMessage").textContent="Choose a file first.";return}
+  if(category==="videos"&&!isVideo){$("portfolioMessage").textContent="Choose a video for the Drawing Process Videos collection.";return}
+  if(category!=="videos"&&!file.type.startsWith("image/")){$("portfolioMessage").textContent="Choose an image for this collection.";return}
+  button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
+  try{
+    const namedFile=new File([file],portfolioFileName(category,title,description,file.name),{type:file.type,lastModified:file.lastModified});
+    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),namedFile,[Permission.read(Role.any())]);
+    $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
+    $("portfolioForm").reset();await loadPortfolio();
+  }catch(error){$("portfolioMessage").textContent=error.message||"Upload failed. Check storage permissions and file size."}
+  finally{button.disabled=false}
+});
 function renderOrders(rows){$("orders").replaceChildren();if(!rows.length){$("orders").append(text("p","No customer orders yet.","muted"));return}
 rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",r.customerName||"Customer"));card.append(text("p","Phone: "+(r.customerPhone||"—")+" | Service: "+(r.orderType||"—")));card.append(text("p","Customer request: "+(r.requestDescription||"No description provided.")));card.append(text("p","Payment: "+(r.paymentStatus||"pending")+" | Quote: "+(r.quoteStatus||"pending")+" | Artwork: "+(r.artworkStatus||"not_started"),"status"));
 const grid=document.createElement("div");grid.className="grid";
@@ -50,7 +112,7 @@ if(!r.trackingToken){const generate=document.createElement("button");generate.ty
 if(r.trackingToken){const trackingUrl="https://kidarts-website.vercel.app/track.html?token="+encodeURIComponent(r.trackingToken);const tools=document.createElement("div");tools.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0";const tokenLabel=text("p","Customer tracking token: "+r.trackingToken,"muted");tokenLabel.style.cssText="width:100%;overflow-wrap:anywhere";const copyToken=document.createElement("button");copyToken.type="button";copyToken.textContent="Copy tracking token";copyToken.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(r.trackingToken);copyToken.textContent="Token copied"}catch{tokenLabel.textContent="Tracking token: "+r.trackingToken+" (select and copy it)"}});const copyLink=document.createElement("button");copyLink.type="button";copyLink.className="secondary";copyLink.textContent="Copy tracking link";copyLink.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(trackingUrl);copyLink.textContent="Link copied"}catch{tokenLabel.textContent=trackingUrl}});const openLink=document.createElement("a");openLink.href=trackingUrl;openLink.target="_blank";openLink.rel="noopener";openLink.textContent="Open customer's private tracking page";const wa=document.createElement("a");const phone=String(r.customerPhone||"").replace(/\\D/g,"");wa.href="https://wa.me/"+phone+"?text="+encodeURIComponent("Hello! Here is your KIDARTS private order tracking link: "+trackingUrl+" You can use this link to check your artwork progress.");wa.target="_blank";wa.rel="noopener";wa.textContent="Resend via WhatsApp";wa.style.cssText="display:inline-block;padding:11px 15px;border-radius:5px;background:#25D366;color:#111;font-weight:bold;text-decoration:none";tools.append(tokenLabel,copyToken,copyLink,openLink,wa);card.append(tools)}
 const save=document.createElement("button");save.textContent="Save order updates";save.addEventListener("click",async()=>{save.disabled=true;$("dashboardMessage").textContent="Saving order...";try{await call("PATCH",{rowId:r.$id,artworkPrice:Number(art.value),deliveryPrice:Number(delivery.value),deliveryMethod:method.value,quoteStatus:quote.value,progressPercent:Number(progress.value),artworkStatus:artworkStatus.value,progressMessage:message.value,progressPhotoUrl:pPhoto.value,finishedArtworkPhotoUrl:finished.value,packagedArtworkPhotoUrl:packaged.value,paymentStatus:payment.value,paymentReference:paymentRef.value,deliveryStatus:deliveryStatus.value,busCompany:bus.value,parcelReference:parcel.value});$("dashboardMessage").textContent="Order updated successfully.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("orders").append(card)})}
 function renderDonations(rows){$("donations").replaceChildren();if(!rows.length){$("donations").append(text("p","No donation records yet.","muted"));return}rows.forEach(r=>{const card=document.createElement("article");card.className="order";card.append(text("h3",(r.donorName||"Anonymous supporter")+" — "+r.amount+" TZS"));card.append(text("p","Phone: "+(r.donorPhone||"Not provided")+" | Method: "+(r.paymentMethod||"—")));card.append(text("p","Message: "+(r.donorMessage||"—")));card.append(text("p","Status: "+(r.paymentStatus||"pending"),"status"));const ref=field(card,"Transaction reference",r.paymentReference||"");const status=field(card,"Donation status",r.paymentStatus||"pending","select",{options:[["pending","Pending"],["received","Received — verified"],["rejected","Rejected"]]});const save=document.createElement("button");save.textContent="Save donation";save.addEventListener("click",async()=>{save.disabled=true;try{await call("PATCH",{recordType:"donation",rowId:r.$id,paymentStatus:status.value,paymentReference:ref.value});$("dashboardMessage").textContent="Donation updated.";await load()}catch(e){$("dashboardMessage").textContent=e.message}finally{save.disabled=false}});card.append(save);$("donations").append(card)})}
-async function load(){$("dashboardMessage").textContent="Loading...";try{const d=await call("GET");renderOrders(d.rows||[]);renderDonations(d.donations||[]);$("dashboardMessage").textContent=(d.rows||[]).length+" order(s), "+(d.donations||[]).length+" donation(s)."}catch(e){$("dashboardMessage").textContent=e.message}}
+async function load(){$("dashboardMessage").textContent="Loading...";try{const d=await call("GET");renderOrders(d.rows||[]);renderDonations(d.donations||[]);await loadPortfolio();$("dashboardMessage").textContent=(d.rows||[]).length+" order(s), "+(d.donations||[]).length+" donation(s)."}catch(e){$("dashboardMessage").textContent=e.message}}
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();$("loginButton").disabled=true;$("message").textContent="Signing in...";try{try{await account.get()}catch{await account.createEmailPasswordSession($("email").value.trim(),$("password").value);await account.get()}showDash();await load()}catch(err){$("message").textContent=err.message||"Sign in failed."}finally{$("loginButton").disabled=false}});
 $("refresh").addEventListener("click",load);$("logout").addEventListener("click",async()=>{try{await account.deleteSession({sessionId:"current"})}catch{}showLogin()});
 try{await account.get();showDash();await load()}catch{showLogin()}
