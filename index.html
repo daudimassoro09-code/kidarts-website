@@ -39,7 +39,8 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <a href="#gallery">Gallery</a>
 <a href="#services">Services</a>
 <a href="#order">Order</a>
-  <a href="https://wa.me/255719833640" target="_blank">WhatsApp</a>
+<a href="#support">Support</a>
+<a href="https://wa.me/255719833640" target="_blank" rel="noopener">WhatsApp</a>
 </nav>
 </header>
 
@@ -116,6 +117,9 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <option>Mixx by Yas</option>
 </select>
 
+<label>Delivery method</label>
+<select name="deliveryMethod" id="deliveryMethod"><option value="bus_station">Bus station / depot delivery</option><option value="headquarters_pickup">Pick up at KIDARTS headquarters in Mwanza</option></select>
+<div id="deliveryFields"><label>Region</label><input name="deliveryRegion" placeholder="Your region"><label>District</label><input name="deliveryDistrict" placeholder="Your district"><label>Town / area</label><input name="deliveryTown" placeholder="Your town or area"><label>Preferred bus station / depot</label><input name="busStation" placeholder="Bus station or depot"><label>Delivery instructions (optional)</label><textarea name="deliveryInstructions" placeholder="Any useful delivery details"></textarea></div>
 <label>Describe your request</label>
 <textarea name="details" placeholder="Tell us about the artwork or design you want..."></textarea>
 
@@ -124,6 +128,8 @@ footer{text-align:center;padding:25px;background:#090909;color:#999;font-size:13
 <p class="note">Your request will be sent to KIDARTS. Payment is not collected automatically; we will contact you to confirm the price and payment details.</p>
 </form>
 </section>
+
+<section id="support"><h2>Support the Creator</h2><p class="intro">If you enjoy the creativity at KIDARTS, you can make a voluntary contribution to support the artist. Every contribution is appreciated.</p><form id="donationForm"><label>Your name (optional)</label><input name="donorName" placeholder="Your name"><label>Phone number (optional)</label><input name="donorPhone" placeholder="Your phone number"><label>Contribution amount (TZS)</label><input name="amount" type="number" min="1" max="100000000" step="1" required placeholder="Enter amount"><label>Mobile-money method</label><select name="paymentMethod" required><option>M-Pesa</option><option>Airtel Money</option><option>HaloPesa</option><option>Mixx by Yas</option></select><label>Message (optional)</label><textarea name="donorMessage" maxlength="500" placeholder="Leave an encouraging message"></textarea><button id="donateButton" type="submit">Continue to support KIDARTS</button><p id="donationMessage" class="note" role="status"></p><p class="note">This is a voluntary contribution. Payment is made directly by mobile money and is verified manually by KIDARTS. The website does not collect card or mobile-money PIN details.</p></form></section>
 
 <footer>
 <p><strong>KIDARTS COMPANY</strong></p>
@@ -137,6 +143,12 @@ const orderForm = document.getElementById("orderForm");
 const formMessage = document.getElementById("formMessage");
 const submitOrderButton = document.getElementById("submitOrderButton");
 const orderFunctionUrl = "https://starter-function-q0ap.fra.appwrite.run";
+const deliveryMethod = document.getElementById("deliveryMethod");
+const deliveryFields = document.getElementById("deliveryFields");
+deliveryMethod.addEventListener("change",()=>{deliveryFields.hidden=deliveryMethod.value==="headquarters_pickup";});
+const donationForm=document.getElementById("donationForm");
+const donationMessage=document.getElementById("donationMessage");
+donationForm.addEventListener("submit",async event=>{event.preventDefault();const button=document.getElementById("donateButton");button.disabled=true;donationMessage.textContent="Submitting your support...";try{const data=Object.fromEntries(new FormData(donationForm).entries());data.type="donation";const response=await fetch(orderFunctionUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"Could not submit donation.");donationMessage.textContent="Thank you! Your contribution request has been recorded. Please contact KIDARTS on WhatsApp for the mobile-money payment instructions. Your payment will be confirmed manually.";donationForm.reset()}catch(error){donationMessage.textContent=error.message||"Please try again."}finally{button.disabled=false}});
 
 orderForm.addEventListener("submit", async function(event) {
   event.preventDefault();
@@ -160,7 +172,8 @@ orderForm.addEventListener("submit", async function(event) {
       throw new Error(result.message || "We could not send your request.");
     }
 
-    formMessage.textContent = result.message;
+    formMessage.textContent = result.message + (result.trackingUrl ? " Your private tracking link: " + result.trackingUrl : "");
+    if(result.trackingUrl){const link=document.createElement("a");link.href=result.trackingUrl;link.textContent="Open your private order tracking page";link.target="_blank";link.rel="noopener";link.style.display="block";link.style.marginTop="10px";link.style.color="#e0b36d";formMessage.appendChild(link);}
     orderForm.reset();
   } catch (error) {
     formMessage.textContent = error.message || "Connection problem. Please try again.";
