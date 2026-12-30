@@ -54,6 +54,7 @@ function publicOrder(row) {
   return {
     customerName: row.customerName,
     orderType: row.orderType,
+    requestDescription: row.requestDescription,
     amount: row.amount,
     artworkPrice: row.artworkPrice,
     deliveryPrice: row.deliveryPrice,
@@ -127,6 +128,7 @@ export default async ({ req, res, log }) => {
         databaseId, tableId: ordersTableId, rowId: ID.unique(),
         data: {
           customerName, customerPhone, orderType,
+          requestDescription: safeText(body.details, 5000),
           framing: String(body.frame || "No") === "Yes",
           lamination: String(body.lamination || "No") === "Yes",
           amount: 0, artworkPrice: 0, deliveryPrice: 0,
