@@ -200,6 +200,11 @@ export default async ({ req, res, log }) => {
       const existing = await tablesDB.getRow({ databaseId, tableId: ordersTableId, rowId });
       log("Admin order update received: artworkPrice supplied=" + (body.artworkPrice !== undefined) + ", deliveryPrice supplied=" + (body.deliveryPrice !== undefined) + ", paymentStatus supplied=" + (body.paymentStatus !== undefined));
       const data = {};
+      // Allow an administrator to repair legacy artwork orders created before tracking tokens were enabled.
+      // Never replace an existing customer tracking token.
+      if (body.generateTrackingToken === true && !existing.trackingToken) {
+        data.trackingToken = randomBytes(32).toString("hex");
+      }
       if (body.amount !== undefined && body.artworkPrice === undefined && body.deliveryPrice === undefined) {
         const legacyAmount = validMoney(body.amount);
         if (legacyAmount === null) return jsonResponse(res, { success: false, message: "Enter a valid price in TZS." }, 400);
