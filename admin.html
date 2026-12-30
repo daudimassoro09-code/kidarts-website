@@ -93,10 +93,11 @@ $("portfolioForm").addEventListener("submit",async event=>{
   try{
     if(!navigator.onLine)throw new Error("Your device is offline. Connect to the internet and try again.");
     const safeName=portfolioFileName(category,title,description,file.name);
-    // Rebuild a native browser File from the selected bytes for consistent Appwrite SDK upload handling on mobile browsers.
-    const fileBytes=await file.arrayBuffer();
-    const uploadFile=new File([fileBytes],safeName,{type:file.type||"application/octet-stream",lastModified:file.lastModified||Date.now()});
-    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,[Permission.read(Role.any())]);
+    // Upload the original picker File directly: Android content-provider files may reject arrayBuffer()/File cloning.
+    // Override only its displayed filename so category/title metadata is retained without copying or rereading file bytes.
+    try{Object.defineProperty(file,"name",{value:safeName,configurable:true})}
+    catch{throw new Error("This phone's file picker does not allow safe renaming. Please try selecting the image from Downloads or Gallery again.")}
+    await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,[Permission.read(Role.any())]);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
     $("portfolioForm").reset();
     if(portfolioPreviewUrl){URL.revokeObjectURL(portfolioPreviewUrl);portfolioPreviewUrl=""}
