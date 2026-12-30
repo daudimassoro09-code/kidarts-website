@@ -52,13 +52,16 @@ portfolioPicker.addEventListener("change",()=>{
   portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
 });
 function portfolioFileId(category,title){
-  const slug=String(title||"artwork").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase().slice(0,10)||"artwork";
-  return "ka-"+category+"-"+slug+"-"+Date.now().toString(36);
+  const codes={pencil:"p",photography:"f",design:"d",videos:"v"};
+  const slug=String(title||"artwork").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase().slice(0,8)||"artwork";
+  // Keep custom Appwrite file IDs short and within its 36-character limit.
+  return "ka-"+codes[category]+"-"+slug+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,6);
 }
 function decodePortfolioFile(file){
-  const match=/^ka-(pencil|photography|design|videos)-([a-z0-9-]+)-[a-z0-9]+$/i.exec(file.$id||"");
+  const match=/^ka-([pfdv])-([a-z0-9-]+)-[a-z0-9]+-[a-z0-9]{4}$/i.exec(file.$id||"");
   if(!match)return null;
-  return {category:match[1].toLowerCase(),title:match[2].replace(/-/g," ").replace(/\b\w/g,ch=>ch.toUpperCase()),description:""};
+  const categories={p:"pencil",f:"photography",d:"design",v:"videos"};
+  return {category:categories[match[1].toLowerCase()],title:match[2].replace(/-/g," ").replace(/\b\w/g,ch=>ch.toUpperCase()),description:""};
 }
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
