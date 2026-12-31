@@ -111,7 +111,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
     uploadStage="checking your admin session";
     const currentUser=await account.get();
     uploadStage="uploading the original artwork file to Appwrite Storage";
-    const filePermissions=[Permission.read(Role.any())];
+    const filePermissions=[Permission.read(Role.any()),Permission.update(Role.user(currentUser.$id)),Permission.delete(Role.user(currentUser.$id))];
     // Some Android file pickers return a blank MIME type even for a valid .png.
     // Keep the original bytes; only add the extension-derived MIME when it is missing.
     const uploadFile=(!file.type&&uploadMime)?new File([file],file.name,{type:uploadMime,lastModified:file.lastModified}):file;
