@@ -110,7 +110,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
     // Rename the stored file after upload, rather than wrapping the Android
     // file in a new File/Blob before the network request.
     uploadStage="saving the portfolio title and collection";
-    const ext=(file.name.match(/\\.[^.]+$/)||[".jpg"])[0];
+    const ext=(file.name.match(/\.[a-z0-9]{1,10}$/i)||[({ "image/jpeg":".jpg", "image/png":".png", "image/webp":".webp", "image/gif":".gif", "video/mp4":".mp4", "video/webm":".webm", "video/quicktime":".mov" }[file.type] || (isVideo?".mp4":".jpg"))])[0];
     const safeName="kidarts-portfolio__"+category+"__"+encodeURIComponent(title).slice(0,55)+"__"+encodeURIComponent(description).slice(0,70)+"__"+ID.unique()+ext;
     await storage.updateFile(ARTWORK_BUCKET_ID,uploaded.$id,safeName,filePermissions);
     $("portfolioMessage").textContent="Published successfully. Your work is now in the public portfolio.";
