@@ -61,10 +61,13 @@ portfolioPicker.addEventListener("change",()=>{
   portfolioImagePreview.style.display="none";portfolioVideoPreview.style.display="none";
   const file=portfolioPicker.files?.[0];
   if(!file){portfolioFileInfo.textContent="Your selected file preview will appear here before publishing.";return}
+  const ext=(file.name.match(/\\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
+  const inferredMime=({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"}[ext]||"");
+  const mime=file.type||inferredMime;
   portfolioPreviewUrl=URL.createObjectURL(file);
-  if(file.type.startsWith("video/")){portfolioVideoPreview.src=portfolioPreviewUrl;portfolioVideoPreview.style.display="block"}
-  else if(file.type.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block"}
-  portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB";
+  if(mime.startsWith("video/")){portfolioVideoPreview.src=portfolioPreviewUrl;portfolioVideoPreview.style.display="block"}
+  else if(mime.startsWith("image/")){portfolioImagePreview.src=portfolioPreviewUrl;portfolioImagePreview.style.display="block";portfolioImagePreview.onerror=()=>{portfolioImagePreview.style.display="none";portfolioFileInfo.textContent="This image could not be previewed by your browser. The upload will still be checked when you publish."}}
+  portfolioFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB · "+(mime||"unknown file type");
 });
 async function loadPortfolio(){
   const target=$("portfolioItems");target.replaceChildren();
@@ -91,10 +94,13 @@ async function loadPortfolio(){
 $("portfolioForm").addEventListener("submit",async event=>{
   event.preventDefault();
   const category=$("portfolioCategory").value,title=$("portfolioTitle").value.trim(),description=$("portfolioDescription").value.trim(),file=$("portfolioFile").files?.[0],button=$("portfolioUploadButton");
-  const isVideo=file?.type?.startsWith("video/");
   if(!file){$("portfolioMessage").textContent="Choose a file first.";return}
-  if(category==="videos"&&!isVideo){$("portfolioMessage").textContent="Choose a video for the Drawing Process Videos collection.";return}
-  if(category!=="videos"&&!file.type.startsWith("image/")){$("portfolioMessage").textContent="Choose an image for this collection.";return}
+  const extFromName=(file.name.match(/\\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
+  const inferredMime=({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"}[extFromName]||"");
+  const uploadMime=file.type||inferredMime;
+  const isVideo=uploadMime.startsWith("video/");
+  if(category==="videos"&&!isVideo){$("portfolioMessage").textContent="Choose an MP4, WebM or MOV video for Drawing Process Videos.";return}
+  if(category!=="videos"&&!uploadMime.startsWith("image/")){$("portfolioMessage").textContent="Choose a PNG, JPG, JPEG, WEBP or GIF image for this collection.";return}
   button.disabled=true;$("portfolioMessage").textContent="Uploading your work...";
   let uploadStage="checking connection";
   try{
@@ -106,7 +112,10 @@ $("portfolioForm").addEventListener("submit",async event=>{
     const currentUser=await account.get();
     uploadStage="uploading the original artwork file to Appwrite Storage";
     const filePermissions=[Permission.read(Role.any())];
-    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),file,filePermissions);
+    // Some Android file pickers return a blank MIME type even for a valid .png.
+    // Keep the original bytes; only add the extension-derived MIME when it is missing.
+    const uploadFile=(!file.type&&uploadMime)?new File([file],file.name,{type:uploadMime,lastModified:file.lastModified}):file;
+    const uploaded=await storage.createFile(ARTWORK_BUCKET_ID,ID.unique(),uploadFile,filePermissions);
     // Rename the stored file after upload, rather than wrapping the Android
     // file in a new File/Blob before the network request.
     uploadStage="saving the portfolio title and collection";
