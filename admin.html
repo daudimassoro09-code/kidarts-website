@@ -61,7 +61,7 @@ portfolioPicker.addEventListener("change",()=>{
   portfolioImagePreview.style.display="none";portfolioVideoPreview.style.display="none";
   const file=portfolioPicker.files?.[0];
   if(!file){portfolioFileInfo.textContent="Your selected file preview will appear here before publishing.";return}
-  const ext=(file.name.match(/\\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
+  const ext=(file.name.match(/\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
   const inferredMime=({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"}[ext]||"");
   const mime=file.type||inferredMime;
   portfolioPreviewUrl=URL.createObjectURL(file);
@@ -95,7 +95,7 @@ $("portfolioForm").addEventListener("submit",async event=>{
   event.preventDefault();
   const category=$("portfolioCategory").value,title=$("portfolioTitle").value.trim(),description=$("portfolioDescription").value.trim(),file=$("portfolioFile").files?.[0],button=$("portfolioUploadButton");
   if(!file){$("portfolioMessage").textContent="Choose a file first.";return}
-  const extFromName=(file.name.match(/\\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
+  const extFromName=(file.name.match(/\.([a-z0-9]{1,10})$/i)||[])[1]?.toLowerCase()||"";
   const inferredMime=({png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"}[extFromName]||"");
   const uploadMime=file.type||inferredMime;
   const isVideo=uploadMime.startsWith("video/");
