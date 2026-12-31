@@ -166,4 +166,4 @@ async function load(){$("dashboardMessage").textContent="Loading...";try{const d
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const button=$("loginButton"),message=$("message");button.disabled=true;message.textContent="Signing in...";try{try{await account.get()}catch(sessionError){await account.createEmailPasswordSession($("email").value.trim(),$("password").value);await account.get()}showDash();$("dashboardMessage").textContent="Signed in. Loading your dashboard...";await load()}catch(err){showLogin();message.textContent=err?.message||"Sign in failed. Please try again."}finally{button.disabled=false}});
 $("refresh").addEventListener("click",load);$("logout").addEventListener("click",async()=>{try{await account.deleteSession({sessionId:"current"})}catch{}showLogin()});
 try{await account.get();showDash();await load()}catch{showLogin()}
-</script></body></html>
+</script></body></html><script type="module" src="/multi.js"></script>
